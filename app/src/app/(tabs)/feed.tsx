@@ -48,6 +48,7 @@ export default function FeedScreen() {
   const lastSync = useStore(syncStore, (s) => s.lastSync);
   const lastError = useStore(syncStore, (s) => s.lastError);
   const syncId = useStore(syncStore, (s) => s.syncId);
+  const serverDown = useStore(syncStore, (s) => s.serverDown);
   const [pulling, setPulling] = useState(false);
   const [pendingNew, setPendingNew] = useState(0);
   const listRef = useRef<FlashListRef<Article>>(null);
@@ -103,7 +104,7 @@ export default function FeedScreen() {
     : lastError
       ? `Hors ligne${lastSync ? ` · ${relativeTime(lastSync, now)}` : ''}`
       : lastSync
-        ? `Mis à jour ${relativeTime(lastSync, now)}`
+        ? `Mis à jour ${relativeTime(lastSync, now)}${serverDown ? ' (serveur injoignable, lecture directe)' : ''}`
         : '';
 
   const empty = (() => {

@@ -23,6 +23,8 @@ interface SyncState {
   /** incrémenté à chaque synchro terminée */
   syncId: number;
   sourceStatus: Record<string, SourceStatus>;
+  /** dernière synchro faite en lecture directe car le serveur ne répondait pas */
+  serverDown: boolean;
 }
 
 const LAST_SYNC_KEY = 'lastSync';
@@ -34,6 +36,7 @@ export const syncStore = createStore<SyncState>({
   lastAdded: 0,
   syncId: 0,
   sourceStatus: {},
+  serverDown: false,
 });
 
 let running: Promise<void> | null = null;
@@ -57,11 +60,23 @@ async function doSync(): Promise<void> {
     const s = settingsStore.get();
     const api = apiBase(s);
     const enabled = enabledSourceIds(s);
-    const added = api ? await syncFromApi(api, enabled) : await syncDirect(enabled);
+    let added: number;
+    let serverDown = false;
+    if (api) {
+      try {
+        added = await syncFromApi(api, enabled);
+      } catch {
+        // Serveur Cloudflare injoignable : on lit les flux directement depuis le téléphone
+        serverDown = true;
+        added = await syncDirect(enabled);
+      }
+    } else {
+      added = await syncDirect(enabled);
+    }
     await pruneArticles();
     const now = Date.now();
     Storage.setItemSync(LAST_SYNC_KEY, String(now));
-    syncStore.set((st) => ({ syncing: false, lastSync: now, lastAdded: added, syncId: st.syncId + 1 }));
+    syncStore.set((st) => ({ syncing: false, serverDown, lastSync: now, lastAdded: added, syncId: st.syncId + 1 }));
   } catch (e) {
     syncStore.set((st) => ({
       syncing: false,
