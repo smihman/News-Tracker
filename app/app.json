@@ -28,7 +28,23 @@
       "expo-status-bar",
       "expo-sqlite",
       "expo-web-browser",
-      "expo-image"
+      "expo-image",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 170,
+          "backgroundColor": "#1E1B4B",
+          "dark": { "image": "./assets/splash-icon.png", "backgroundColor": "#0D0D10" }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#4F46E5"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

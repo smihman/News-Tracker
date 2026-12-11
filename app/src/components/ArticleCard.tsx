@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Article } from '../lib/db';
 import { useIsRead, useIsSaved } from '../lib/library';
-import { SOURCES_BY_ID, spectreColor } from '../lib/sources';
+import { SOURCES_BY_ID, sourceColor } from '../lib/sources';
 import { relativeTime } from '../lib/time';
 import { useTheme } from '../theme';
 import { Thumb } from './Thumb';
@@ -35,7 +35,7 @@ export const ArticleCard = memo(function ArticleCard({ article, variant, now, on
         accessibilityRole="button"
         accessibilityLabel={`Filtrer sur ${src?.name ?? article.source}`}
       >
-        <View style={[styles.dot, { backgroundColor: spectreColor(src?.spectre) }]} />
+        <View style={[styles.dot, { backgroundColor: sourceColor(src) }]} />
         <Text style={[styles.source, { color: t.text, fontSize: t.fs(12.5) }]} numberOfLines={1}>
           {src?.name ?? article.source}
         </Text>

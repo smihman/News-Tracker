@@ -165,6 +165,21 @@ export async function fetchOgImage(pageUrl: string, timeoutMs = 8000): Promise<s
   return null;
 }
 
+export interface SourceOptions {
+  stripTitleSuffix?: string;
+  noSummary?: boolean;
+}
+
+/** Applique les options propres à une source (ex. « - Les Echos » ajouté par Google News). */
+export function adaptItems<T extends { title: string; summary: string | null }>(items: T[], opts: SourceOptions): T[] {
+  const suffix = opts.stripTitleSuffix?.toLowerCase();
+  for (const it of items) {
+    if (suffix && it.title.toLowerCase().endsWith(suffix)) it.title = it.title.slice(0, -suffix.length).trim();
+    if (opts.noSummary) it.summary = null;
+  }
+  return items;
+}
+
 const TRACKING = /^(utm_|xtor$|xtref$|at_|echobox|fbclid$|gclid$|mc_cid$|mc_eid$|ens_|actid$|actcampaigntype$|sp_|cmp$)/i;
 
 export function normalizeUrl(u: string): string {

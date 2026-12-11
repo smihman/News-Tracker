@@ -3,7 +3,7 @@ import { useEffect, useRef, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { tap } from '../lib/actions';
-import { BASE_FILTERS, SOURCES, spectreColor, type FilterKey } from '../lib/sources';
+import { BASE_FILTERS, GENERAL_SOURCES, spectreColor, type FilterKey } from '../lib/sources';
 import { useTheme } from '../theme';
 
 interface Props {
@@ -41,8 +41,8 @@ export function FilterChips({ value, onChange, enabled }: Props) {
     );
   };
 
-  const selectedSource = value.startsWith('source:') ? SOURCES.find((s) => `source:${s.id}` === value) : undefined;
-  const others = SOURCES.filter((s) => enabled.includes(s.id) && s.id !== selectedSource?.id);
+  const selectedSource = value.startsWith('source:') ? GENERAL_SOURCES.find((s) => `source:${s.id}` === value) : undefined;
+  const others = GENERAL_SOURCES.filter((s) => enabled.includes(s.id) && s.id !== selectedSource?.id);
 
   return (
     <ScrollView

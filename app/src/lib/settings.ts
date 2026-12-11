@@ -14,26 +14,43 @@ export interface Settings {
   textScale: number;
   theme: ThemePref;
   hideRead: boolean;
+  /** notifications « digest prêt » matin / midi / soir */
+  digestNotifications: boolean;
+  /** l'utilisateur a déjà répondu à la proposition d'activer les notifications */
+  notificationsAsked: boolean;
 }
 
-const KEY = 'settings.v1';
+/** Serveur par défaut : celui du dépôt (surchargeable par la variable GitHub API_URL). */
+export const DEFAULT_API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').trim() || 'https://news-worker.smihman.workers.dev';
+
+const KEY = 'settings.v2';
+const OLD_KEY = 'settings.v1';
 
 const DEFAULTS: Settings = {
   disabledSources: [],
-  apiUrl: (process.env.EXPO_PUBLIC_API_URL ?? '').trim(),
+  apiUrl: DEFAULT_API_URL,
   cardStyle: 'mixte',
   textScale: 1,
   theme: 'auto',
   hideRead: false,
+  digestNotifications: false,
+  notificationsAsked: false,
 };
 
 function load(): Settings {
   try {
     const raw = Storage.getItemSync(KEY);
-    return raw ? { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) } : DEFAULTS;
+    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
+    // Migration depuis la v1 : on garde les préférences, mais une URL vide prend le serveur par défaut
+    const old = Storage.getItemSync(OLD_KEY);
+    if (old) {
+      const v1 = JSON.parse(old) as Partial<Settings>;
+      return { ...DEFAULTS, ...v1, apiUrl: v1.apiUrl?.trim() || DEFAULT_API_URL };
+    }
   } catch {
-    return DEFAULTS;
+    /* réglages illisibles : valeurs par défaut */
   }
+  return DEFAULTS;
 }
 
 export const settingsStore = createStore<Settings>(load());

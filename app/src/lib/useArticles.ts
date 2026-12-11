@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { queryArticles, type Article } from './db';
-import { fetchOlder } from './sync';
+import { fetchOlder, searchRemote } from './sync';
 
 const PAGE = 40;
 
@@ -19,6 +19,9 @@ export function useArticles(sources: string[], search: string, hideRead: boolean
 
   const reload = useCallback(async () => {
     const k = key;
+    // Recherche : on interroge aussi l'historique du serveur (90 jours)
+    if (search.trim().length >= 2) await searchRemote(search, sources).catch(() => 0);
+    if (keyRef.current !== k) return;
     const rows = await queryArticles({ sources, search, hideRead, limit: PAGE });
     if (keyRef.current !== k) return;
     setItems(rows);

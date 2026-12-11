@@ -2,13 +2,12 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMemo } from 'react';
 import { Pressable, SectionList, StyleSheet, Switch, Text, View } from 'react-native';
 
-import { ScreenHeader } from '../../components/ScreenHeader';
-import { tap } from '../../lib/actions';
-import { updateSettings, useSettings } from '../../lib/settings';
-import { SOURCES, spectreColor, type Acces, type Source } from '../../lib/sources';
-import { useStore } from '../../lib/store';
-import { syncStore } from '../../lib/sync';
-import { useTheme } from '../../theme';
+import { tap } from '../lib/actions';
+import { updateSettings, useSettings } from '../lib/settings';
+import { SOURCES, sourceColor, spectreColor, type Acces, type Source } from '../lib/sources';
+import { useStore } from '../lib/store';
+import { syncStore } from '../lib/sync';
+import { useTheme } from '../theme';
 
 const ACCES_LABEL: Record<Acces, string> = { gratuit: 'Gratuit', partiel: 'En partie payant', payant: 'Payant' };
 
@@ -22,6 +21,7 @@ export default function SourcesScreen() {
     () => [
       { title: 'Grands médias', data: SOURCES.filter((s) => s.group === 'generaliste') },
       { title: 'Médias indépendants', data: SOURCES.filter((s) => s.group === 'independant') },
+      { title: 'Économie & finance', data: SOURCES.filter((s) => s.group === 'finance') },
     ],
     [],
   );
@@ -34,7 +34,6 @@ export default function SourcesScreen() {
   const renderItem = ({ item: s, index, section }: { item: Source; index: number; section: { data: Source[] } }) => {
     const on = !disabled.includes(s.id);
     const st = status[s.id];
-    const first = index === 0;
     const last = index === section.data.length - 1;
     return (
       <Pressable
@@ -43,12 +42,12 @@ export default function SourcesScreen() {
         style={[
           styles.row,
           { backgroundColor: t.surface, borderColor: t.border },
-          first && styles.first,
+          index === 0 && styles.first,
           last && styles.last,
           !last && styles.divider,
         ]}
       >
-        <View style={[styles.dot, { backgroundColor: spectreColor(s.spectre) }]} />
+        <View style={[styles.dot, { backgroundColor: sourceColor(s) }]} />
         <View style={styles.text}>
           <Text style={[styles.name, { color: on ? t.text : t.textFaint, fontSize: t.fs(16) }]}>{s.name}</Text>
           <Text style={[styles.sub, { color: t.textMuted, fontSize: t.fs(13) }]} numberOfLines={2}>
@@ -58,6 +57,11 @@ export default function SourcesScreen() {
             <View style={styles.warn}>
               <MaterialCommunityIcons name="alert-circle-outline" size={14} color={t.warning} />
               <Text style={[styles.warnText, { color: t.warning }]}>Flux indisponible pour le moment</Text>
+            </View>
+          ) : st?.viaPhone ? (
+            <View style={styles.warn}>
+              <MaterialCommunityIcons name="cellphone-arrow-down" size={14} color={t.textMuted} />
+              <Text style={[styles.warnText, { color: t.textMuted }]}>Lu depuis le téléphone (bloqué pour le serveur)</Text>
             </View>
           ) : null}
         </View>
@@ -80,10 +84,11 @@ export default function SourcesScreen() {
         stickySectionHeadersEnabled={false}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
-          <ScreenHeader
-            title="Médias"
-            subtitle={`${followed} sur ${SOURCES.length} suivis`}
-            right={
+          <View style={styles.header}>
+            <View style={styles.headRow}>
+              <Text style={[styles.count, { color: t.textMuted, fontSize: t.fs(14) }]}>
+                {followed} sur {SOURCES.length} suivis
+              </Text>
               <Pressable
                 onPress={() => {
                   tap();
@@ -93,22 +98,24 @@ export default function SourcesScreen() {
               >
                 <Text style={[styles.allText, { color: t.accent }]}>{disabled.length ? 'Tout suivre' : 'Aucun'}</Text>
               </Pressable>
-            }
-          >
+            </View>
             <View style={styles.legend}>
-              {[
-                ['Gauche', -2],
-                ['Centre', 0],
-                ['Droite', 2],
-                ['Hors axe', null],
-              ].map(([label, v]) => (
-                <View key={String(label)} style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: spectreColor(v as number | null) }]} />
+              {(
+                [
+                  ['Gauche', spectreColor(-2)],
+                  ['Centre', spectreColor(0)],
+                  ['Droite', spectreColor(2)],
+                  ['Hors axe', spectreColor(null)],
+                  ['Finance', '#C9922E'],
+                ] as const
+              ).map(([label, color]) => (
+                <View key={label} style={styles.legendItem}>
+                  <View style={[styles.legendDot, { backgroundColor: color }]} />
                   <Text style={[styles.legendText, { color: t.textMuted }]}>{label}</Text>
                 </View>
               ))}
             </View>
-          </ScreenHeader>
+          </View>
         }
         renderSectionHeader={({ section }) => (
           <Text style={[styles.section, { color: t.textMuted, fontSize: t.fs(13) }]}>{section.title.toUpperCase()}</Text>
@@ -120,7 +127,10 @@ export default function SourcesScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  list: { paddingBottom: 32 },
+  list: { paddingBottom: 40 },
+  header: { paddingHorizontal: 18, paddingTop: 8, gap: 12 },
+  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  count: { fontWeight: '600' },
   section: { fontWeight: '700', letterSpacing: 0.8, marginTop: 18, marginBottom: 8, marginHorizontal: 24 },
   row: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, paddingVertical: 14, paddingHorizontal: 16, gap: 14, overflow: 'hidden' },
   first: { borderTopLeftRadius: 20, borderTopRightRadius: 20 },
@@ -131,10 +141,10 @@ const styles = StyleSheet.create({
   name: { fontWeight: '700' },
   sub: { lineHeight: 18 },
   warn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
-  warnText: { fontSize: 12.5, fontWeight: '600' },
+  warnText: { fontSize: 12.5, fontWeight: '600', flexShrink: 1 },
   allBtn: { paddingHorizontal: 16, height: 38, borderRadius: 19, justifyContent: 'center' },
   allText: { fontWeight: '700', fontSize: 14 },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: 18 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendText: { fontSize: 13, fontWeight: '600' },

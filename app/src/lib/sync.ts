@@ -2,7 +2,7 @@
 // sinon lecture directe des flux RSS depuis le téléphone (même parseur que le Worker).
 import Storage from 'expo-sqlite/kv-store';
 
-import { fetchFeed } from '../../../shared/feed/feed.ts';
+import { adaptItems, fetchFeed } from '../../../shared/feed/feed.ts';
 import { pruneArticles, upsertArticles, type Article } from './db';
 import { apiBase, enabledSourceIds, settingsStore } from './settings';
 import { SOURCES, SOURCES_BY_ID } from './sources';
@@ -11,6 +11,8 @@ import { createStore } from './store';
 export interface SourceStatus {
   ok: boolean;
   error?: string | null;
+  /** flux bloqué pour le serveur mais lu directement depuis le téléphone */
+  viaPhone?: boolean;
 }
 
 interface SyncState {
@@ -132,6 +134,14 @@ async function syncFromApi(api: string, enabled: string[]): Promise<number> {
     );
     const sourceStatus: Record<string, SourceStatus> = {};
     for (const s of sources) if (s.status) sourceStatus[s.id] = { ok: s.status.ok, error: s.status.error };
+
+    // Secours : les flux que le serveur ne peut pas lire sont lus depuis le téléphone
+    const blocked = enabled.filter((id) => sourceStatus[id] && !sourceStatus[id].ok);
+    if (blocked.length) {
+      const direct = await fetchDirect(blocked);
+      total += await upsertArticles(direct.articles);
+      for (const id of blocked) if (direct.status[id]?.ok) sourceStatus[id] = { ok: true, viaPhone: true };
+    }
     syncStore.set({ sourceStatus });
   } catch {
     /* statut facultatif */
@@ -159,12 +169,13 @@ export async function testApi(url: string): Promise<string> {
 
 // ---------- Mode direct ----------
 
-async function syncDirect(enabled: string[]): Promise<number> {
+async function fetchDirect(enabled: string[]): Promise<{ articles: Article[]; status: Record<string, SourceStatus> }> {
   const now = Date.now();
   const results = await Promise.allSettled(
     enabled.map(async (id) => {
       const src = SOURCES_BY_ID[id];
       const r = await fetchFeed(src.feed, { preferText: true, timeoutMs: 20000 });
+      adaptItems(r.items, src);
       return r.items.map<Article>((it) => ({
         url: it.url,
         id: it.url,
@@ -189,8 +200,22 @@ async function syncDirect(enabled: string[]): Promise<number> {
       sourceStatus[id] = { ok: false, error: r.reason instanceof Error ? r.reason.message : String(r.reason) };
     }
   });
-  syncStore.set({ sourceStatus });
+  return { articles: all, status: sourceStatus };
+}
 
-  if (enabled.length > 0 && all.length === 0) throw new Error('Pas de connexion ?');
-  return upsertArticles(all);
+async function syncDirect(enabled: string[]): Promise<number> {
+  const { articles, status } = await fetchDirect(enabled);
+  syncStore.set({ sourceStatus: status });
+  if (enabled.length > 0 && articles.length === 0) throw new Error('Pas de connexion ?');
+  return upsertArticles(articles);
+}
+
+/** Recherche dans tout l'historique du serveur (90 jours) ; les résultats rejoignent le cache local. */
+export async function searchRemote(q: string, sources: string[]): Promise<number> {
+  const api = apiBase();
+  if (!api || q.trim().length < 2) return 0;
+  const data = await getJson<{ articles: ApiArticle[] }>(
+    `${api}/articles?limit=80&q=${encodeURIComponent(q.trim())}${sourcesParam(sources)}`,
+  );
+  return upsertArticles(data.articles.map(fromApi));
 }

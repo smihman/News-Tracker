@@ -1,3 +1,4 @@
+import { currentEdition, generateDigest, listDigests, readDigest, type DigestKind, type Edition } from './digest.ts';
 import { refreshNow, runScheduled, type Env } from './refresh.ts';
 import { SOURCES, SOURCES_BY_ID } from './sources.ts';
 
@@ -130,22 +131,41 @@ export default {
 
     try {
       if (req.method === 'GET' && url.pathname === '/') {
-        return json({ name: 'news-worker', endpoints: ['/sources', '/articles'] });
+        return json({ name: 'news-worker', endpoints: ['/sources', '/articles', '/digest?kind=general|finance', '/digests'] });
       }
       if (req.method === 'GET' && url.pathname === '/sources') return await listSources(env);
       if (req.method === 'GET' && url.pathname === '/articles') return await listArticles(env, url);
 
+      const kind: DigestKind = url.searchParams.get('kind') === 'finance' ? 'finance' : 'general';
+      if (req.method === 'GET' && url.pathname === '/digest') {
+        const d = await readDigest(env, kind, url.searchParams.get('id'));
+        return d ? json(d, 200, { 'Cache-Control': 'public, max-age=120' }) : json({ error: 'aucun digest' }, 404);
+      }
+      if (req.method === 'GET' && url.pathname === '/digests') {
+        const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 9, 1), 30);
+        return json({ digests: await listDigests(env, kind, limit) }, 200, { 'Cache-Control': 'public, max-age=120' });
+      }
+
+      const authorized = !!env.ADMIN_TOKEN && req.headers.get('Authorization') === `Bearer ${env.ADMIN_TOKEN}`;
       if (req.method === 'POST' && url.pathname === '/admin/refresh') {
-        if (!env.ADMIN_TOKEN || req.headers.get('Authorization') !== `Bearer ${env.ADMIN_TOKEN}`) {
-          return json({ error: 'unauthorized' }, 401);
-        }
+        if (!authorized) return json({ error: 'unauthorized' }, 401);
         const source = url.searchParams.get('source') ?? undefined;
         return json({ outcomes: await refreshNow(env, Date.now(), source) });
+      }
+      if (req.method === 'POST' && url.pathname === '/admin/digest') {
+        if (!authorized) return json({ error: 'unauthorized' }, 401);
+        const now = Date.now();
+        const edition = (url.searchParams.get('edition') as Edition | null) ?? currentEdition(now, env.DIGEST_TIMES);
+        const t0 = Date.now();
+        // ?model= : essai d'un autre modèle Workers AI (comparaison de qualité)
+        const model = url.searchParams.get('model');
+        const d = await generateDigest(model ? { ...env, AI_MODEL: model, GEMINI_API_KEY: undefined } : env, kind, edition, now);
+        return json({ ok: true, id: d.id, model: d.model, topics: d.topics.length, articles: d.articleCount, ms: Date.now() - t0 });
       }
       return json({ error: 'not found' }, 404);
     } catch (e) {
       console.error(e);
-      return json({ error: 'internal error' }, 500);
+      return json({ error: 'internal error', detail: e instanceof Error ? e.message.slice(0, 300) : undefined }, 500);
     }
   },
 

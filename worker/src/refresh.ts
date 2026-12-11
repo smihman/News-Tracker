@@ -1,8 +1,8 @@
-import { articleId, fetchFeed, fetchOgImage, FeedError } from '../../shared/feed/feed.ts';
+import { adaptItems, articleId, fetchFeed, fetchOgImage, FeedError } from '../../shared/feed/feed.ts';
+import { dueEdition, runDigests, type DigestEnv } from './digest.ts';
 import { SOURCES, type Source } from './sources.ts';
 
-export interface Env {
-  DB: D1Database;
+export interface Env extends DigestEnv {
   BATCH_SIZE?: string;
   REFRESH_MINUTES?: string;
   RETENTION_DAYS?: string;
@@ -47,6 +47,8 @@ function nextDue(row: StatusRow | undefined, refreshMin: number): number {
 export async function refreshSource(env: Env, src: Source, now: number, row?: StatusRow): Promise<RefreshOutcome> {
   try {
     const r = await fetchFeed(src.feed, { etag: row?.etag, lastModified: row?.last_modified });
+    adaptItems(r.items, src);
+    if (!r.notModified && r.items.length === 0) throw new FeedError('Flux vide (accès filtré ?)', r.status);
     let inserted = 0;
     if (!r.notModified && r.items.length > 0) {
       const stmt = env.DB.prepare(
@@ -99,6 +101,13 @@ async function statusRows(env: Env): Promise<Map<string, StatusRow>> {
 
 /** Rafraîchit un lot de sources (celles dont l'échéance est passée, les plus anciennes d'abord). */
 export async function runScheduled(env: Env, now: number): Promise<RefreshOutcome[]> {
+  // Aux heures d'édition (7 h, 12 h, 18 h à Paris), ce passage est consacré aux digests IA
+  const edition = dueEdition(now, env.DIGEST_TIMES);
+  if (edition) {
+    for (const line of await runDigests(env, now, edition)) console.log('[digest] ' + line);
+    return [];
+  }
+
   const batch = num(env.BATCH_SIZE, 5);
   const refreshMin = num(env.REFRESH_MINUTES, 15);
   const rows = await statusRows(env);
@@ -121,13 +130,17 @@ export async function runScheduled(env: Env, now: number): Promise<RefreshOutcom
   return outcomes;
 }
 
+/** Sources agrégées (Google News) : leurs liens sont des redirections, pas de page à analyser. */
+const NO_OG = SOURCES.filter((s) => s.feed.includes('news.google.com')).map((s) => s.id);
+
 /** Complète l'image des articles récents qui n'en ont pas, via l'og:image de leur page. */
 export async function enrichImages(env: Env, now: number, limit: number): Promise<number> {
   const { results } = await env.DB.prepare(
     `SELECT id, url FROM articles WHERE image IS NULL AND image_checked = 0 AND published_at > ?
+       AND source_id NOT IN (${NO_OG.map(() => '?').join(',') || "''"})
      ORDER BY published_at DESC LIMIT ?`,
   )
-    .bind(now - 2 * 24 * 60 * MIN, limit)
+    .bind(now - 2 * 24 * 60 * MIN, ...NO_OG, limit)
     .all<{ id: string; url: string }>();
   if (!results.length) return 0;
   const found = await Promise.all(results.map((r) => fetchOgImage(r.url)));

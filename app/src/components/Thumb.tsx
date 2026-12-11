@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { initials, spectreColor, SOURCES_BY_ID } from '../lib/sources';
+import { initials, sourceColor, SOURCES_BY_ID } from '../lib/sources';
 
 interface Props {
   uri: string | null;
@@ -16,7 +16,7 @@ interface Props {
 export function Thumb({ uri, sourceId, style, dimmed, big }: Props) {
   const [failed, setFailed] = useState<string | null>(null);
   const src = SOURCES_BY_ID[sourceId];
-  const color = spectreColor(src?.spectre);
+  const color = sourceColor(src);
   const showImage = uri && failed !== uri;
 
   return (

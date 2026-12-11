@@ -41,9 +41,13 @@ export function SwipeableRow({ children, right, left }: Props) {
     <View style={styles.wrap}>
       <ReanimatedSwipeable
         ref={ref}
-        friction={1.4}
-        leftThreshold={70}
-        rightThreshold={70}
+        // Le geste ne démarre qu'après 32 px de glissement horizontal franc : un défilement
+        // vertical légèrement en biais ne déclenche plus le balayage.
+        dragOffsetFromLeft={32}
+        dragOffsetFromRight={-32}
+        friction={1.6}
+        leftThreshold={80}
+        rightThreshold={80}
         overshootLeft={false}
         overshootRight={false}
         containerStyle={styles.container}

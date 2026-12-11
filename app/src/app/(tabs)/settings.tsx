@@ -1,8 +1,9 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
+import { UpdateBanner } from '../../components/Banners';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { tap } from '../../lib/actions';
 import { clearArticles, countArticles } from '../../lib/db';
@@ -10,6 +11,9 @@ import { markAllRead } from '../../lib/library';
 import { apiBase, updateSettings, useSettings, type CardStyle, type ThemePref } from '../../lib/settings';
 import { useStore } from '../../lib/store';
 import { syncNow, syncStore, testApi } from '../../lib/sync';
+import { disableDigestNotifications, enableDigestNotifications } from '../../lib/notifications';
+import { SOURCES } from '../../lib/sources';
+import { checkForUpdate, currentVersion, installUpdate, useUpdateChecking } from '../../lib/updates';
 import { useTheme, type Theme } from '../../theme';
 
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -86,6 +90,29 @@ export default function SettingsScreen() {
   const [testing, setTesting] = useState(false);
   const [cached, setCached] = useState<number | null>(null);
   const syncId = useStore(syncStore, (x) => x.syncId);
+  const checking = useUpdateChecking();
+
+  const toggleNotifications = async (v: boolean) => {
+    tap();
+    if (!v) return disableDigestNotifications();
+    const ok = await enableDigestNotifications();
+    if (!ok)
+      Alert.alert(
+        'Notifications bloquées',
+        'Autorisez les notifications de Kiosque dans les paramètres Android (Applications → Kiosque → Notifications).',
+      );
+  };
+
+  const checkUpdate = async () => {
+    tap();
+    const u = await checkForUpdate(true);
+    if (u)
+      Alert.alert(`Version ${u.version} disponible`, 'Télécharger et installer maintenant ?', [
+        { text: 'Plus tard', style: 'cancel' },
+        { text: 'Mettre à jour', onPress: () => installUpdate(u) },
+      ]);
+    else Alert.alert('Kiosque est à jour', `Vous avez la dernière version (${currentVersion()}).`);
+  };
 
   useEffect(() => {
     void countArticles().then(setCached);
@@ -119,6 +146,36 @@ export default function SettingsScreen() {
   return (
     <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <ScreenHeader title="Réglages" />
+      <UpdateBanner />
+
+      <Section title="Mon kiosque" t={t}>
+        <Row
+          t={t}
+          icon="playlist-check"
+          label="Médias suivis"
+          hint={`${SOURCES.length - s.disabledSources.length} sur ${SOURCES.length} · presse, indépendants et finance`}
+          onPress={() => {
+            tap();
+            router.push('/sources');
+          }}
+          right={<MaterialCommunityIcons name="chevron-right" size={22} color={t.textFaint} />}
+        />
+        <Row
+          t={t}
+          last
+          icon="bell-ring-outline"
+          label="Notification du digest"
+          hint="À 7 h 10, 12 h 10 et 18 h 10, quand le résumé est prêt"
+          right={
+            <Switch
+              value={s.digestNotifications}
+              onValueChange={toggleNotifications}
+              trackColor={{ true: t.accent, false: t.surfaceAlt }}
+              thumbColor={s.digestNotifications ? t.onAccent : t.textFaint}
+            />
+          }
+        />
+      </Section>
 
       <Section title="Affichage" t={t}>
         <View style={styles.block}>
@@ -251,7 +308,17 @@ export default function SettingsScreen() {
         />
       </Section>
 
-      <Text style={[styles.version, { color: t.textFaint }]}>Kiosque {Constants.expoConfig?.version ?? ''}</Text>
+      <Section title="Application" t={t}>
+        <Row
+          t={t}
+          last
+          icon="update"
+          label={`Kiosque ${currentVersion()}`}
+          hint="Vérifier s'il existe une nouvelle version"
+          right={checking ? <ActivityIndicator color={t.accent} /> : null}
+          onPress={checkUpdate}
+        />
+      </Section>
     </ScrollView>
   );
 }

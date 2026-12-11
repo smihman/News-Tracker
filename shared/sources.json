@@ -1,7 +1,8 @@
 {
   "version": 1,
   "_doc": {
-    "group": "generaliste = grands médias généralistes et d'opinion ; independant = sans groupe industriel ni milliardaire",
+    "group": "generaliste = grands médias généralistes et d'opinion ; independant = sans groupe industriel ni milliardaire ; finance = économie et marchés (onglet Finance)",
+    "options": "stripTitleSuffix = suffixe retiré des titres ; noSummary = ignorer le résumé du flux ; lang = langue si autre que le français",
     "spectre": "-3 gauche radicale … 0 centre … +3 extrême droite ; null = non positionnable sur l'axe gauche/droite",
     "acces": "gratuit | partiel (une partie des articles réservée aux abonnés) | payant"
   },
@@ -76,7 +77,10 @@
       "id": "lesechos",
       "name": "Les Échos",
       "site": "https://www.lesechos.fr",
-      "feed": "https://services.lesechos.fr/rss/les-echos-a-la-une.xml",
+      "feed": "https://news.google.com/rss/search?q=site:lesechos.fr+when:2d&hl=fr&gl=FR&ceid=FR:fr",
+      "_note": "Le flux officiel des Échos refuse les lecteurs automatiques (403) : on passe par Google News.",
+      "stripTitleSuffix": " - Les Echos",
+      "noSummary": true,
       "group": "generaliste",
       "positionnement": "Centre-droit / Libéral",
       "specialite": "Économie, finance et entreprises",
@@ -225,6 +229,120 @@
       "specialite": "Essais, débats culturels et société",
       "spectre": 2,
       "acces": "partiel"
+    },
+    {
+      "id": "bfmeco",
+      "name": "BFM Économie",
+      "site": "https://www.bfmtv.com/economie/",
+      "feed": "https://www.bfmtv.com/rss/economie/",
+      "group": "finance",
+      "positionnement": "Information économique en continu",
+      "specialite": "Entreprises, conjoncture, consommation",
+      "spectre": null,
+      "acces": "gratuit"
+    },
+    {
+      "id": "lemondeeco",
+      "name": "Le Monde Économie",
+      "site": "https://www.lemonde.fr/economie/",
+      "feed": "https://www.lemonde.fr/economie/rss_full.xml",
+      "group": "finance",
+      "positionnement": "Rubrique économie du Monde",
+      "specialite": "Macroéconomie, politique économique, entreprises",
+      "spectre": null,
+      "acces": "partiel"
+    },
+    {
+      "id": "figaroeco",
+      "name": "Le Figaro Économie",
+      "site": "https://www.lefigaro.fr/economie",
+      "feed": "https://www.lefigaro.fr/rss/figaro_economie.xml",
+      "group": "finance",
+      "positionnement": "Rubrique économie du Figaro",
+      "specialite": "Entreprises, placements, fiscalité",
+      "spectre": null,
+      "acces": "partiel"
+    },
+    {
+      "id": "franceinfoeco",
+      "name": "Franceinfo Éco",
+      "site": "https://www.francetvinfo.fr/economie/",
+      "feed": "https://www.francetvinfo.fr/economie.rss",
+      "group": "finance",
+      "positionnement": "Service public",
+      "specialite": "Économie au quotidien, emploi, pouvoir d'achat",
+      "spectre": null,
+      "acces": "gratuit"
+    },
+    {
+      "id": "investing",
+      "name": "Investing.com",
+      "site": "https://fr.investing.com",
+      "feed": "https://fr.investing.com/rss/news.rss",
+      "group": "finance",
+      "positionnement": "Marchés financiers",
+      "specialite": "Bourse, devises, matières premières, résultats",
+      "spectre": null,
+      "acces": "gratuit"
+    },
+    {
+      "id": "jdneco",
+      "name": "JDN Économie",
+      "site": "https://www.journaldunet.com/economie/",
+      "feed": "https://www.journaldunet.com/economie/rss/",
+      "group": "finance",
+      "positionnement": "Économie et entreprises",
+      "specialite": "Bourse, immobilier, finances personnelles",
+      "spectre": null,
+      "acces": "gratuit"
+    },
+    {
+      "id": "cnbc",
+      "name": "CNBC",
+      "site": "https://www.cnbc.com",
+      "feed": "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+      "group": "finance",
+      "positionnement": "Marchés américains (anglais)",
+      "specialite": "Wall Street, Fed, grandes entreprises",
+      "spectre": null,
+      "acces": "gratuit",
+      "lang": "en"
+    },
+    {
+      "id": "marketwatch",
+      "name": "MarketWatch",
+      "site": "https://www.marketwatch.com",
+      "feed": "https://feeds.content.dowjones.io/public/rss/mw_topstories",
+      "group": "finance",
+      "positionnement": "Marchés américains (anglais)",
+      "specialite": "Bourse, épargne, conjoncture",
+      "spectre": null,
+      "acces": "partiel",
+      "lang": "en"
+    },
+    {
+      "id": "ft",
+      "name": "Financial Times",
+      "site": "https://www.ft.com",
+      "feed": "https://www.ft.com/rss/home",
+      "group": "finance",
+      "positionnement": "Quotidien financier de référence (anglais)",
+      "specialite": "Finance mondiale, géoéconomie",
+      "spectre": null,
+      "acces": "payant",
+      "lang": "en"
+    },
+    {
+      "id": "bce",
+      "name": "BCE",
+      "site": "https://www.ecb.europa.eu",
+      "feed": "https://www.ecb.europa.eu/rss/press.html",
+      "group": "finance",
+      "positionnement": "Banque centrale européenne (anglais)",
+      "specialite": "Communiqués, discours, politique monétaire",
+      "spectre": null,
+      "acces": "gratuit",
+      "lang": "en"
     }
   ]
 }
