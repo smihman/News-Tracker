@@ -51,4 +51,5 @@ jobs:
 
       - name: Déploiement ignoré
         if: env.CLOUDFLARE_API_TOKEN == ''
-        run: echo "::notice::Secret CLOUDFLARE_API_TOKEN absent : tests OK, déploiement ignoré."
+        run: |
+          echo "::notice::Secret CLOUDFLARE_API_TOKEN absent - tests OK, déploiement ignoré."
