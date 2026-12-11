@@ -14,8 +14,7 @@
     {
       "binding": "DB",
       "database_name": "news-db",
-      // Remplacer par l'id renvoyé par `npx wrangler d1 create news-db` avant le déploiement
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "54deeae9-2b89-4fc2-89dc-dda85b4fa861",
       "migrations_dir": "migrations"
     }
   ],
