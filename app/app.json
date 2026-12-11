@@ -35,7 +35,10 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 170,
           "backgroundColor": "#1E1B4B",
-          "dark": { "image": "./assets/splash-icon.png", "backgroundColor": "#0D0D10" }
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#0D0D10"
+          }
         }
       ],
       [
@@ -43,6 +46,14 @@
         {
           "icon": "./assets/notification-icon.png",
           "color": "#4F46E5"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "# WorkManager (utilisé par expo-background-task) instancie sa base Room par réflexion au démarrage :\n# sans ces règles, R8 supprime le constructeur et l'app plante avant de s'afficher (v1.0.7).\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.impl.WorkDatabase_Impl { *; }\n-keep class androidx.work.** { *; }\n-keep class * extends androidx.work.ListenableWorker { <init>(...); }\n-keep class * extends androidx.work.Worker { <init>(...); }"
+          }
         }
       ]
     ],

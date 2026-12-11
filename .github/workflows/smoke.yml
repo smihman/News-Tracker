@@ -1,8 +1,12 @@
-# Test de démarrage : installe des APK publiés sur un émulateur Android, les lance,
-# et publie le journal (logcat) dans un ticket GitHub pour diagnostiquer un plantage.
+# Test de démarrage : après chaque build d'APK (ou à la demande), installe la version publiée
+# sur un émulateur Android, la lance, et publie le journal (logcat) dans un ticket GitHub.
+# Émulateur Android 11 (API 30) x86_64 : son image sait exécuter les bibliothèques ARM de l'APK.
 name: Test de démarrage APK
 
 on:
+  workflow_run:
+    workflows: ['APK Android']
+    types: [completed]
   push:
     branches: [main]
     paths:
@@ -10,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       tags:
-        description: 'Versions à tester, séparées par des espaces (ex. v1.0.6 v1.0.7)'
+        description: 'Versions à tester, séparées par des espaces (ex. v1.0.6 v1.0.8) ; vide = dernière Release'
         required: false
 
 permissions:
@@ -19,10 +23,10 @@ permissions:
 
 jobs:
   smoke:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      TAGS: ${{ inputs.tags || 'v1.0.6 v1.0.7' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Activer KVM
@@ -33,6 +37,9 @@ jobs:
 
       - name: Télécharger les APK
         run: |
+          TAGS="${{ inputs.tags }}"
+          if [ -z "$TAGS" ]; then TAGS=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName); fi
+          echo "TAGS=$TAGS" >> "$GITHUB_ENV"
           for t in $TAGS; do
             mkdir -p "apk/$t"
             gh release download "$t" -R "$GITHUB_REPOSITORY" -p '*.apk' -D "apk/$t"
@@ -50,10 +57,10 @@ jobs:
             adb install -r apk/$t/*.apk >> report.md 2>&1 || echo "INSTALL KO" >> report.md
             adb logcat -c
             adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
-            sleep 40
-            if adb shell pidof $PKG > /dev/null; then echo "**Processus vivant après 40 s**" >> report.md; else echo "**PROCESSUS MORT (plantage)**" >> report.md; fi
+            sleep 60
+            if adb shell pidof $PKG > /dev/null; then echo "**OK : processus vivant après 60 s**" >> report.md; else echo "**ÉCHEC : processus mort (plantage)**" >> report.md; fi
             echo '```' >> report.md
-            adb logcat -d -v brief | grep -E "AndroidRuntime|FATAL|ReactNativeJS|ReactNative|unknown:React|Expo|expo\.|kiosque|Exception|Error:|SoLoader|libc   " | grep -v "GoogleApiManager\|Finsky\|gms\." | head -150 >> report.md
+            adb logcat -d -v brief | grep -E "AndroidRuntime|FATAL|ReactNativeJS|unknown:React|Expo|kiosque|Exception|Error:|SoLoader" | grep -v "GoogleApiManager\|Finsky\|gms\.\|AiAi\|Telephony\|Conscrypt" | head -120 >> report.md
             echo '```' >> report.md
           done
           EOF
@@ -62,7 +69,7 @@ jobs:
       - name: Émulateur Android et lancement
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 30
           arch: x86_64
           target: google_apis
           disable-animations: true
@@ -73,4 +80,6 @@ jobs:
         if: always()
         run: |
           test -f report.md || echo "Pas de rapport (émulateur non démarré)" > report.md
-          gh issue create -R "$GITHUB_REPOSITORY" --title "Test de démarrage APK ($TAGS) - run $GITHUB_RUN_NUMBER" --body-file report.md
+          STATUS=$(grep -q "ÉCHEC" report.md && echo "ÉCHEC" || echo "OK")
+          gh issue create -R "$GITHUB_REPOSITORY" --title "Test de démarrage $STATUS : $TAGS (run $GITHUB_RUN_NUMBER)" --body-file report.md
+          if [ "$STATUS" = "ÉCHEC" ]; then echo "::error::L'app plante au démarrage"; exit 1; fi
