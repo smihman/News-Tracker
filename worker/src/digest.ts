@@ -60,9 +60,8 @@ const SCHEMA_GENERAL = {
     headline: { type: 'string' },
     intro: { type: 'string' },
     topics: { type: 'array', items: topicSchema('angle'), maxItems: 8 },
-    briefs: { type: 'array', items: { type: 'string' }, maxItems: 6 },
   },
-  required: ['headline', 'intro', 'topics', 'briefs'],
+  required: ['headline', 'intro', 'topics'],
 };
 const SCHEMA_FINANCE = {
   type: 'object',
@@ -179,11 +178,10 @@ Rédige le digest de l'édition du ${edition} :
 3. Pour chaque sujet : "title" (informatif, 90 caractères max), "summary" (résumé factuel et neutre de 2 à 4 phrases), "angle" et "articles" (identifiants de TOUS les articles du sujet).
    Neutralité : présente les faits sans prendre parti. Quand une formulation relève de l'opinion ou du cadrage d'un média (« complicité », « scandale », « trahison »…), attribue-la explicitement (« selon L'Humanité… ») ou reformule-la de façon neutre.
    "angle" : seulement si les TITRES eux-mêmes montrent des cadrages différents selon les médias. Décris-les en nommant les médias (ex. « Libération met en avant…, quand Le Figaro insiste sur… »). N'attribue jamais à un média ou à un camp une opinion, un soutien ou une critique qui n'apparaît pas explicitement dans ses titres. En cas de doute : null.
-4. "briefs" : 4 à 6 brèves d'une phrase sur d'autres informations notables.
-5. "headline" : une phrase de 110 caractères max qui résume l'actualité ; "intro" : 2 phrases de contexte.
+4. "headline" : une phrase de 110 caractères max qui résume l'actualité ; "intro" : 2 phrases de contexte.
 
 Réponds avec ce JSON exact :
-{"headline":"…","intro":"…","topics":[{"title":"…","summary":"…","angle":null,"articles":["a1","a7"]}],"briefs":["…"]}`;
+{"headline":"…","intro":"…","topics":[{"title":"…","summary":"…","angle":null,"articles":["a1","a7"]}]}`;
 }
 
 function promptFinance(lines: string, edition: Edition, hours: number, fx: Fx | null): string {

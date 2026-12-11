@@ -85,18 +85,6 @@ export function DigestBody({
         <TopicCard key={`${digest.id}-${i}`} index={i} topic={topic} articles={articles} showSpectrum={!finance} now={now} />
       ))}
 
-      {digest.briefs.length > 0 ? (
-        <View style={[styles.box, { backgroundColor: t.surface }]}>
-          <Text style={[styles.boxTitle, { color: t.text }]}>En bref</Text>
-          {digest.briefs.map((b, i) => (
-            <View key={i} style={styles.item}>
-              <View style={[styles.bullet, { backgroundColor: t.accent }]} />
-              <Text style={[styles.itemText, { color: t.text, fontSize: t.fs(14.5), lineHeight: t.fs(21) }]}>{b}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
       {digest.watch.length > 0 ? (
         <View style={[styles.box, { backgroundColor: t.surface }]}>
           <Text style={[styles.boxTitle, { color: t.text }]}>À surveiller</Text>
@@ -137,7 +125,6 @@ const styles = StyleSheet.create({
   box: { marginHorizontal: 12, marginBottom: 12, borderRadius: 22, padding: 16, gap: 10 },
   boxTitle: { fontSize: 17, fontWeight: '800' },
   item: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  bullet: { width: 6, height: 6, borderRadius: 3, marginTop: 8 },
   itemIcon: { marginTop: 2 },
   itemText: { flex: 1 },
   footer: { flexDirection: 'row', gap: 6, marginHorizontal: 20, marginTop: 4, marginBottom: 20 },

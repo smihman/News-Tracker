@@ -37,6 +37,9 @@ export default function TodayScreen() {
   if (data?.today && data.pending.length) items.push({ kind: 'pending' });
   // Les heures sans aucune info (la nuit) sont masquées
   for (const r of data?.reports ?? []) if (r.count > 0) items.push({ kind: 'hour', report: r });
+  // Seule la dernière heure analysée est dépliée ; les précédentes restent repliées (synthèse + thèmes)
+  const firstHour = items.find((it) => it.kind === 'hour');
+  const openKey = firstHour?.kind === 'hour' ? `${firstHour.report.day}-${firstHour.report.hour}` : null;
 
   const subtitle = data
     ? `${day === 'today' ? longDate(now) : 'Hier'} · ${data.total} info${data.total > 1 ? 's' : ''}${day === 'today' ? ' depuis minuit' : ''}`
@@ -96,7 +99,11 @@ export default function TodayScreen() {
           item.kind === 'pending' ? (
             <PendingCard items={data?.pending ?? []} since={data?.pendingSince ?? null} />
           ) : (
-            <HourCard report={item.report} articles={data?.articles ?? {}} />
+            <HourCard
+              report={item.report}
+              articles={data?.articles ?? {}}
+              defaultOpen={`${item.report.day}-${item.report.hour}` === openKey}
+            />
           )
         }
         extraData={data}

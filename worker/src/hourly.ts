@@ -19,11 +19,19 @@ export const THEMES: [string, string][] = [
 ];
 const THEME_KEYS = new Set(THEMES.map(([k]) => k));
 
+/** Une brève : une phrase courte par événement, avec les articles qu'elle couvre. */
+export interface HourBreve {
+  text: string;
+  articles: string[]; // ids
+}
+
 export interface HourTheme {
   key: string;
   label: string;
+  /** ancien format (rapports antérieurs aux brèves) */
   summary: string;
-  articles: string[]; // ids
+  articles: string[]; // ids de tous les articles du thème
+  breves?: HourBreve[];
 }
 
 export interface HourReport {
@@ -84,7 +92,7 @@ ${lines}
 
 Thèmes :
 - politique : vie politique française et européenne (gouvernement, Parlement, partis, élections, budget de l'État, motions, justice politique)
-- international : tout ce qui se passe à l'étranger (guerres, diplomatie, politique d'autres pays, catastrophes à l'étranger)
+- international : tout ce qui se passe à l'étranger (guerres, diplomatie, politique d'autres pays, catastrophes à l'étranger). Ce qui se passe en France, y compris Paris, les régions et l'outre-mer (Mayotte, Antilles, Réunion…), n'est jamais « international »
 - economie : entreprises, emploi, consommation, marchés, fiscalité, immobilier
 - societe : faits divers, justice, éducation, santé, social, religion, sécurité en France
 - environnement : climat, énergie, biodiversité, agriculture, pollution
@@ -92,12 +100,13 @@ Thèmes :
 - culture : culture, médias, livres, cinéma, musique, sport, jeux
 - autre : uniquement si aucun thème ne convient
 
+Rédige un rapport exhaustif mais léger de l'heure :
 1. "classement" : donne le thème de CHAQUE identifiant (${ids.length} identifiants, de ${ids[0]} à ${ids[ids.length - 1]}, aucun oubli).
-2. "resumes" : pour chaque thème utilisé, une phrase (deux au maximum) qui résume ses informations, y compris les plus mineures.
+2. "breves" : une brève par événement, c'est-à-dire une phrase courte, factuelle et autonome (25 mots maximum) qui donne l'information essentielle, sans formule vague. Si plusieurs identifiants parlent du même événement, une seule brève les regroupe. Chaque identifiant doit figurer dans une brève, y compris les informations mineures : rien ne doit être perdu.
 3. "headline" : une phrase qui résume l'heure, sans mentionner l'heure.
 
 Réponds avec ce JSON exact :
-{"headline":"…","classement":{"a1":"politique","a2":"international"},"resumes":{"politique":"…","international":"…"}}`;
+{"headline":"…","classement":{"a1":"politique","a2":"international"},"breves":[{"t":"…","ids":["a1","a4"]}]}`;
 }
 
 export async function generateHour(env: DigestEnv, day: string, hour: number, now: number): Promise<HourReport> {
@@ -111,7 +120,15 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
     report = {
       ...base,
       headline: rows[0].title,
-      themes: [{ key: 'autre', label: 'Les infos', summary: '', articles: rows.map((r) => r.id) }],
+      themes: [
+        {
+          key: 'autre',
+          label: 'Les infos',
+          summary: '',
+          articles: rows.map((r) => r.id),
+          breves: rows.map((r) => ({ text: r.title, articles: [r.id] })),
+        },
+      ],
       model: null,
     };
   } else {
@@ -121,40 +138,53 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
     const shortIds = rows.map((_, i) => `a${i + 1}`);
     // Économie : jamais Gemini (payant) pour ces 24 analyses quotidiennes, Workers AI uniquement.
     // En cas d'échec, l'heure est enregistrée sans classement puis retentée plus tard (voir runHourly).
-    let raw: { headline?: unknown; classement?: Record<string, unknown>; resumes?: Record<string, unknown> } = {};
+    let raw: { headline?: unknown; classement?: Record<string, unknown>; breves?: { t?: unknown; ids?: unknown }[] } = {};
     let model: string | null = null;
     try {
-      const r = await generate({ ...env, AI_FORCE: 'workers' }, SYSTEM, prompt(lines, hour, shortIds), 2500);
+      const r = await generate({ ...env, AI_FORCE: 'workers' }, SYSTEM, prompt(lines, hour, shortIds), 4000);
       raw = parseJsonLoose(r.text);
       model = r.model;
     } catch (e) {
       console.warn(`[heure] ${day} ${hour}h sans classement : ${e instanceof Error ? e.message : e}`);
     }
-    const idOf = new Map(rows.map((r, i) => [`a${i + 1}`, r.id]));
-    const byKey = new Map<string, HourTheme>();
-    const used = new Set<string>();
+    const rowOf = new Map(rows.map((r, i) => [`a${i + 1}`, r]));
     const label = (k: string) => THEMES.find(([x]) => x === k)![1];
+
+    // Thème de chaque article selon le classement de l'IA
+    const themeOf = new Map<string, string>();
     for (const [short, themeRaw] of Object.entries(raw.classement && typeof raw.classement === 'object' ? raw.classement : {})) {
-      const id = idOf.get(short.trim());
-      if (!id || used.has(id)) continue;
-      const key = THEME_KEYS.has(String(themeRaw).trim().toLowerCase()) ? String(themeRaw).trim().toLowerCase() : 'autre';
-      used.add(id);
-      const cur = byKey.get(key) ?? { key, label: label(key), summary: '', articles: [] };
-      cur.articles.push(id);
+      const row = rowOf.get(short.trim());
+      const key = String(themeRaw).trim().toLowerCase();
+      if (row) themeOf.set(row.id, THEME_KEYS.has(key) ? key : 'autre');
+    }
+
+    const byKey = new Map<string, HourTheme>();
+    const add = (key: string, breve: HourBreve) => {
+      const cur = byKey.get(key) ?? { key, label: label(key), summary: '', articles: [], breves: [] };
+      cur.breves!.push(breve);
+      cur.articles.push(...breve.articles);
       byKey.set(key, cur);
+    };
+
+    // Brèves rédigées : leur thème est celui de leur premier article
+    const used = new Set<string>();
+    for (const b of Array.isArray(raw.breves) ? raw.breves : []) {
+      const text = typeof b?.t === 'string' ? clip(b.t.trim(), 260) : '';
+      const ids = (Array.isArray(b?.ids) ? b.ids : [])
+        .map((x) => rowOf.get(String(x).trim())?.id)
+        .filter((x): x is string => !!x && !used.has(x));
+      if (!text || !ids.length) continue;
+      ids.forEach((x) => used.add(x));
+      add(themeOf.get(ids[0]) ?? 'autre', { text, articles: ids });
     }
-    const resumes = raw.resumes && typeof raw.resumes === 'object' ? raw.resumes : {};
-    for (const [k, t] of byKey) {
-      const s = resumes[k];
-      if (typeof s === 'string') t.summary = clip(s.trim(), 400);
+
+    // Rien ne se perd : une info absente des brèves y entre avec son titre d'origine
+    for (const r of rows) {
+      if (used.has(r.id)) continue;
+      add(themeOf.get(r.id) ?? 'autre', { text: r.title, articles: [r.id] });
     }
-    // Rien ne se perd : une info oubliée par l'IA va dans « Autres »
-    const leftover = rows.filter((r) => !used.has(r.id)).map((r) => r.id);
-    if (leftover.length) {
-      const other = byKey.get('autre') ?? { key: 'autre', label: model ? 'Autres' : 'Les infos', summary: '', articles: [] };
-      other.articles.push(...leftover);
-      byKey.set('autre', other);
-    }
+    if (!model && byKey.has('autre')) byKey.get('autre')!.label = 'Les infos';
+
     const themes = THEMES.map(([k]) => byKey.get(k)).filter((t): t is HourTheme => !!t && t.articles.length > 0);
     report = {
       ...base,

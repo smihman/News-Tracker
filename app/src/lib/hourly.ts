@@ -16,11 +16,19 @@ export interface HourArticle {
   publishedAt: number;
 }
 
+/** Une phrase par événement, avec les articles qu'elle couvre. */
+export interface HourBreve {
+  text: string;
+  articles: string[];
+}
+
 export interface HourTheme {
   key: string;
   label: string;
+  /** ancien format (rapports antérieurs aux brèves) */
   summary: string;
   articles: string[];
+  breves?: HourBreve[];
 }
 
 export interface HourReport {

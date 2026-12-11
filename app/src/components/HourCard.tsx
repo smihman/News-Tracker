@@ -3,26 +3,32 @@ import { memo, useState } from 'react';
 import { LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { articleMenu, openArticle, tap } from '../lib/actions';
-import { hourArticle, THEME_COLORS, type HourArticle, type HourReport, type HourTheme } from '../lib/hourly';
+import { hourArticle, THEME_COLORS, type HourArticle, type HourBreve, type HourReport, type HourTheme } from '../lib/hourly';
 import { SOURCES_BY_ID, sourceColor } from '../lib/sources';
 import { useTheme } from '../theme';
 
-const VISIBLE = 3;
+const sourceName = (a: HourArticle | undefined) => (a ? (SOURCES_BY_ID[a.source]?.name ?? a.source) : '');
 
-function Line({ a }: { a: HourArticle }) {
+/** Une brève : la phrase, puis la source (et le nombre de médias) ; toucher = lire l'article. */
+function Breve({ breve, articles }: { breve: HourBreve; articles: Record<string, HourArticle> }) {
   const t = useTheme();
-  const src = SOURCES_BY_ID[a.source];
+  const list = breve.articles.map((id) => articles[id]).filter((a): a is HourArticle => !!a);
+  const first = list[0];
+  const more = list.length - 1;
   return (
     <Pressable
-      onPress={() => void openArticle(hourArticle(a), t.surface)}
-      onLongPress={() => articleMenu(hourArticle(a))}
+      disabled={!first}
+      onPress={() => first && void openArticle(hourArticle(first), t.surface)}
+      onLongPress={() => first && articleMenu(hourArticle(first))}
       android_ripple={{ color: t.border }}
-      style={styles.line}
+      style={styles.breve}
     >
-      <View style={[styles.dot, { backgroundColor: sourceColor(src) }]} />
-      <Text style={[styles.lineText, { color: t.text, fontSize: t.fs(14) }]} numberOfLines={2}>
-        {a.title}
-        <Text style={{ color: t.textFaint, fontSize: t.fs(12) }}>{`  ${src?.name ?? a.source}`}</Text>
+      <View style={[styles.dot, { backgroundColor: first ? sourceColor(SOURCES_BY_ID[first.source]) : t.textFaint }]} />
+      <Text style={[styles.breveText, { color: t.text, fontSize: t.fs(14.5), lineHeight: t.fs(20.5) }]}>
+        {breve.text}
+        {first ? (
+          <Text style={{ color: t.textFaint, fontSize: t.fs(12) }}>{`  ${sourceName(first)}${more > 0 ? ` +${more}` : ''}`}</Text>
+        ) : null}
       </Text>
     </Pressable>
   );
@@ -30,68 +36,87 @@ function Line({ a }: { a: HourArticle }) {
 
 function Theme({ theme, articles }: { theme: HourTheme; articles: Record<string, HourArticle> }) {
   const t = useTheme();
-  const [all, setAll] = useState(false);
-  const list = theme.articles.map((id) => articles[id]).filter((a): a is HourArticle => !!a);
   const color = THEME_COLORS[theme.key] ?? THEME_COLORS.autre;
-  const shown = all ? list : list.slice(0, VISIBLE);
+  // Ancien format (avant les brèves) : une brève par article, titre d'origine
+  const breves: HourBreve[] =
+    theme.breves ?? theme.articles.filter((id) => articles[id]).map((id) => ({ text: articles[id].title, articles: [id] }));
   return (
     <View style={styles.theme}>
       <View style={styles.themeHead}>
         <View style={[styles.themeBar, { backgroundColor: color }]} />
         <Text style={[styles.themeLabel, { color }]}>{theme.label.toUpperCase()}</Text>
-        <Text style={[styles.themeCount, { color: t.textFaint }]}>{list.length}</Text>
+        <Text style={[styles.themeCount, { color: t.textFaint }]}>{theme.articles.length}</Text>
       </View>
-      {theme.summary ? (
-        <Text style={[styles.summary, { color: t.text, fontSize: t.fs(14.5), lineHeight: t.fs(21) }]}>{theme.summary}</Text>
+      {!theme.breves && theme.summary ? (
+        <Text style={[styles.summary, { color: t.textMuted, fontSize: t.fs(14), lineHeight: t.fs(20) }]}>{theme.summary}</Text>
       ) : null}
-      {shown.map((a) => (
-        <Line key={a.id} a={a} />
+      {breves.map((b, i) => (
+        <Breve key={i} breve={b} articles={articles} />
       ))}
-      {list.length > VISIBLE ? (
-        <Pressable
-          onPress={() => {
-            tap();
-            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-            setAll(!all);
-          }}
-          hitSlop={6}
-          style={styles.more}
-        >
-          <Text style={[styles.moreText, { color: t.accent }]}>{all ? 'Moins' : `+ ${list.length - VISIBLE} autres`}</Text>
-        </Pressable>
-      ) : null}
     </View>
   );
 }
 
-/** Une heure : titre, phrase de synthèse, puis les infos rangées par thème. */
-export const HourCard = memo(function HourCard({ report, articles }: { report: HourReport; articles: Record<string, HourArticle> }) {
+/**
+ * Une heure : repliée, sa phrase de synthèse et le nombre d'infos par thème ;
+ * dépliée, le rapport complet en brèves, thème par thème (aucune info omise).
+ */
+export const HourCard = memo(function HourCard({
+  report,
+  articles,
+  defaultOpen,
+}: {
+  report: HourReport;
+  articles: Record<string, HourArticle>;
+  defaultOpen: boolean;
+}) {
   const t = useTheme();
+  const [open, setOpen] = useState(defaultOpen);
+  const toggle = () => {
+    tap();
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setOpen(!open);
+  };
+
   return (
     <View style={[styles.card, { backgroundColor: t.surface }]}>
-      <View style={styles.head}>
-        <Text style={[styles.hour, { color: t.accent }]}>
-          {report.hour} h → {report.hour + 1 === 24 ? 0 : report.hour + 1} h
-        </Text>
-        <Text style={[styles.count, { color: t.textFaint }]}>
-          {report.count} info{report.count > 1 ? 's' : ''}
-        </Text>
-      </View>
-      <Text style={[styles.headline, { color: t.text, fontSize: t.fs(16.5), lineHeight: t.fs(22) }]}>{report.headline}</Text>
-      {report.themes.map((th) => (
-        <Theme key={th.key} theme={th} articles={articles} />
-      ))}
+      <Pressable onPress={toggle} style={styles.headBlock} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+        <View style={styles.head}>
+          <Text style={[styles.hour, { color: t.accent }]}>
+            {report.hour} h → {(report.hour + 1) % 24} h
+          </Text>
+          <Text style={[styles.count, { color: t.textFaint }]}>
+            {report.count} info{report.count > 1 ? 's' : ''}
+          </Text>
+          <MaterialCommunityIcons name={open ? 'chevron-up' : 'chevron-down'} size={22} color={t.textFaint} />
+        </View>
+        <Text style={[styles.headline, { color: t.text, fontSize: t.fs(16), lineHeight: t.fs(22) }]}>{report.headline}</Text>
+        {!open ? (
+          <View style={styles.chips}>
+            {report.themes.map((th) => (
+              <View key={th.key} style={styles.chip}>
+                <View style={[styles.chipDot, { backgroundColor: THEME_COLORS[th.key] ?? THEME_COLORS.autre }]} />
+                <Text style={[styles.chipText, { color: t.textMuted }]}>
+                  {th.label} {th.articles.length}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </Pressable>
+      {open ? report.themes.map((th) => <Theme key={th.key} theme={th} articles={articles} />) : null}
     </View>
   );
 });
 
-/** Heure en cours : les infos arrivent en direct, classées par thème 20 min après la fin de l'heure. */
+/** Heure en cours : les titres arrivent en direct, rédigés en brèves 20 min après la fin de l'heure. */
 export function PendingCard({ items, since }: { items: HourArticle[]; since: number | null }) {
   const t = useTheme();
   const [all, setAll] = useState(false);
   if (!items.length) return null;
   const from = since ? new Date(since).getHours() : null;
-  const shown = all ? items : items.slice(0, 8);
+  const VISIBLE = 5;
+  const shown = all ? items : items.slice(0, VISIBLE);
   return (
     <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.accent, borderWidth: 1.5 }]}>
       <View style={styles.head}>
@@ -100,12 +125,14 @@ export function PendingCard({ items, since }: { items: HourArticle[]; since: num
         <Text style={[styles.count, { color: t.textFaint }]}>{items.length}</Text>
       </View>
       <Text style={[styles.pendingHint, { color: t.textMuted }]}>
-        {from !== null ? `Classement par thème de ${from} h → ${(from + 1) % 24} h vers ${(from + 1) % 24} h 20.` : 'Classement par thème 20 min après la fin de chaque heure.'}
+        {from !== null
+          ? `Rapport de ${from} h → ${(from + 1) % 24} h vers ${(from + 1) % 24} h 20.`
+          : 'Rapport 20 min après la fin de chaque heure.'}
       </Text>
       {shown.map((a) => (
-        <Line key={a.id} a={a} />
+        <Breve key={a.id} breve={{ text: a.title, articles: [a.id] }} articles={{ [a.id]: a }} />
       ))}
-      {items.length > 8 ? (
+      {items.length > VISIBLE ? (
         <Pressable
           onPress={() => {
             tap();
@@ -115,7 +142,7 @@ export function PendingCard({ items, since }: { items: HourArticle[]; since: num
           hitSlop={6}
           style={styles.more}
         >
-          <Text style={[styles.moreText, { color: t.accent }]}>{all ? 'Moins' : `+ ${items.length - 8} autres`}</Text>
+          <Text style={[styles.moreText, { color: t.accent }]}>{all ? 'Moins' : `+ ${items.length - VISIBLE} autres`}</Text>
           <MaterialCommunityIcons name={all ? 'chevron-up' : 'chevron-down'} size={16} color={t.accent} />
         </Pressable>
       ) : null}
@@ -125,21 +152,26 @@ export function PendingCard({ items, since }: { items: HourArticle[]; since: num
 
 const styles = StyleSheet.create({
   card: { marginHorizontal: 12, marginBottom: 12, borderRadius: 22, padding: 16, gap: 10 },
+  headBlock: { gap: 8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   hour: { fontSize: 15, fontWeight: '900', letterSpacing: 0.2, flex: 1 },
   count: { fontSize: 12.5, fontWeight: '700' },
   live: { width: 8, height: 8, borderRadius: 4 },
   headline: { fontWeight: '800', letterSpacing: -0.2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  chipDot: { width: 8, height: 8, borderRadius: 4 },
+  chipText: { fontSize: 12.5, fontWeight: '600' },
   pendingHint: { fontSize: 12.5 },
-  theme: { gap: 6, marginTop: 4 },
-  themeHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  theme: { gap: 4, marginTop: 6 },
+  themeHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
   themeBar: { width: 4, height: 14, borderRadius: 2 },
   themeLabel: { fontSize: 11.5, fontWeight: '900', letterSpacing: 0.8, flex: 1 },
   themeCount: { fontSize: 12, fontWeight: '700' },
-  summary: {},
-  line: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 4, paddingRight: 4, borderRadius: 8 },
+  summary: { marginBottom: 2 },
+  breve: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 5, paddingRight: 4, borderRadius: 8 },
   dot: { width: 7, height: 7, borderRadius: 4, marginTop: 7 },
-  lineText: { flex: 1, lineHeight: 20, fontWeight: '500' },
+  breveText: { flex: 1, fontWeight: '500' },
   more: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', paddingVertical: 2 },
   moreText: { fontWeight: '700', fontSize: 13 },
 });
