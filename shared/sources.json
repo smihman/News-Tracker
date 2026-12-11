@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "_doc": {
+    "group": "generaliste = grands médias généralistes et d'opinion ; independant = sans groupe industriel ni milliardaire",
+    "spectre": "-3 gauche radicale … 0 centre … +3 extrême droite ; null = non positionnable sur l'axe gauche/droite",
+    "acces": "gratuit | partiel (une partie des articles réservée aux abonnés) | payant"
+  },
+  "sources": [
+    {
+      "id": "humanite",
+      "name": "L'Humanité",
+      "site": "https://www.humanite.fr",
+      "feed": "https://www.humanite.fr/feed",
+      "group": "generaliste",
+      "positionnement": "Gauche radicale / Anticapitaliste",
+      "specialite": "Mouvements sociaux et politique",
+      "spectre": -3,
+      "acces": "partiel"
+    },
+    {
+      "id": "liberation",
+      "name": "Libération",
+      "site": "https://www.liberation.fr",
+      "feed": "https://www.liberation.fr/arc/outboundfeeds/rss-all/",
+      "group": "generaliste",
+      "positionnement": "Gauche",
+      "specialite": "Société, culture, politique et enquêtes",
+      "spectre": -2,
+      "acces": "partiel"
+    },
+    {
+      "id": "marianne",
+      "name": "Marianne",
+      "site": "https://www.marianne.net",
+      "feed": "https://www.marianne.net/rss.xml",
+      "group": "generaliste",
+      "positionnement": "Gauche souverainiste / Laïque",
+      "specialite": "Essais politiques et critique sociale",
+      "spectre": -1,
+      "acces": "partiel"
+    },
+    {
+      "id": "lemonde",
+      "name": "Le Monde",
+      "site": "https://www.lemonde.fr",
+      "feed": "https://www.lemonde.fr/rss/une.xml",
+      "group": "generaliste",
+      "positionnement": "Centre-gauche",
+      "specialite": "Quotidien de référence, international et analyses",
+      "spectre": -1,
+      "acces": "partiel"
+    },
+    {
+      "id": "franceinfo",
+      "name": "Franceinfo",
+      "site": "https://www.francetvinfo.fr",
+      "feed": "https://www.francetvinfo.fr/titres.rss",
+      "group": "generaliste",
+      "positionnement": "Centre / Service public",
+      "specialite": "Dépêches factuelles et info en continu",
+      "spectre": 0,
+      "acces": "gratuit"
+    },
+    {
+      "id": "courrierinternational",
+      "name": "Courrier international",
+      "site": "https://www.courrierinternational.com",
+      "feed": "https://www.courrierinternational.com/feed/all/rss.xml",
+      "group": "generaliste",
+      "positionnement": "Centre / Européen",
+      "specialite": "Traduction d'articles de la presse étrangère",
+      "spectre": 0,
+      "acces": "partiel"
+    },
+    {
+      "id": "lesechos",
+      "name": "Les Échos",
+      "site": "https://www.lesechos.fr",
+      "feed": "https://services.lesechos.fr/rss/les-echos-a-la-une.xml",
+      "group": "generaliste",
+      "positionnement": "Centre-droit / Libéral",
+      "specialite": "Économie, finance et entreprises",
+      "spectre": 1,
+      "acces": "payant"
+    },
+    {
+      "id": "lopinion",
+      "name": "L'Opinion",
+      "site": "https://www.lopinion.fr",
+      "feed": "https://www.lopinion.fr/index.rss",
+      "group": "generaliste",
+      "positionnement": "Droite libérale",
+      "specialite": "Économie pro-business et politique européenne",
+      "spectre": 2,
+      "acces": "payant"
+    },
+    {
+      "id": "lefigaro",
+      "name": "Le Figaro",
+      "site": "https://www.lefigaro.fr",
+      "feed": "https://www.lefigaro.fr/rss/figaro_actualites.xml",
+      "group": "generaliste",
+      "positionnement": "Droite conservatrice",
+      "specialite": "Politique, économie, société et culture",
+      "spectre": 2,
+      "acces": "partiel"
+    },
+    {
+      "id": "valeursactuelles",
+      "name": "Valeurs actuelles",
+      "site": "https://www.valeursactuelles.com",
+      "feed": "https://www.valeursactuelles.com/feed?post_type=post",
+      "group": "generaliste",
+      "positionnement": "Droite identitaire / Extrême droite",
+      "specialite": "Immigration, sécurité et société",
+      "spectre": 3,
+      "acces": "partiel"
+    },
+    {
+      "id": "blast",
+      "name": "Blast",
+      "site": "https://www.blast-info.fr",
+      "feed": "https://api.blast-info.fr/rss.xml",
+      "group": "independant",
+      "positionnement": "Gauche critique",
+      "specialite": "Investigation vidéo et écrite, politique et écologie",
+      "spectre": -2,
+      "acces": "gratuit"
+    },
+    {
+      "id": "mediapart",
+      "name": "Mediapart",
+      "site": "https://www.mediapart.fr",
+      "feed": "https://www.mediapart.fr/articles/feed",
+      "group": "independant",
+      "positionnement": "Gauche / Investigation",
+      "specialite": "Enquêtes politiques, judiciaires et sociales",
+      "spectre": -2,
+      "acces": "payant"
+    },
+    {
+      "id": "mondediplo",
+      "name": "Le Monde diplomatique",
+      "site": "https://www.monde-diplomatique.fr",
+      "feed": "https://www.monde-diplomatique.fr/spip.php?page=backend",
+      "group": "independant",
+      "positionnement": "Gauche critique",
+      "specialite": "Géopolitique, relations internationales et dossiers de fond",
+      "spectre": -2,
+      "acces": "payant"
+    },
+    {
+      "id": "disclose",
+      "name": "Disclose",
+      "site": "https://disclose.ngo",
+      "feed": "https://disclose.ngo/feed/",
+      "group": "independant",
+      "positionnement": "Investigation (ONG)",
+      "specialite": "Défense, environnement, droits humains",
+      "spectre": null,
+      "acces": "gratuit"
+    },
+    {
+      "id": "reporterre",
+      "name": "Reporterre",
+      "site": "https://reporterre.net",
+      "feed": "https://reporterre.net/spip.php?page=backend-simple",
+      "group": "independant",
+      "positionnement": "Écologie politique",
+      "specialite": "Quotidien indépendant sur le climat et les luttes sociales",
+      "spectre": -2,
+      "acces": "gratuit"
+    },
+    {
+      "id": "alternativeseco",
+      "name": "Alternatives Économiques",
+      "site": "https://www.alternatives-economiques.fr",
+      "feed": "https://www.alternatives-economiques.fr/rss.xml",
+      "group": "independant",
+      "positionnement": "Économie sociale (SCOP)",
+      "specialite": "Analyse économique et sociale hétérodoxe",
+      "spectre": -1,
+      "acces": "partiel"
+    },
+    {
+      "id": "arretsurimages",
+      "name": "Arrêt sur images",
+      "site": "https://www.arretsurimages.net",
+      "feed": "https://api.arretsurimages.net/api/public/rss/all-content",
+      "group": "independant",
+      "positionnement": "Critique des médias",
+      "specialite": "Décryptage du traitement médiatique et numérique",
+      "spectre": null,
+      "acces": "payant"
+    },
+    {
+      "id": "legrandcontinent",
+      "name": "Le Grand Continent",
+      "site": "https://legrandcontinent.eu/fr",
+      "feed": "https://legrandcontinent.eu/fr/feed/",
+      "group": "independant",
+      "positionnement": "Européen / Géopolitique",
+      "specialite": "Revue d'idées, droit et relations internationales",
+      "spectre": 0,
+      "acces": "gratuit"
+    },
+    {
+      "id": "elucid",
+      "name": "Élucid",
+      "site": "https://elucid.media",
+      "feed": "https://elucid.media/feed",
+      "group": "independant",
+      "positionnement": "Souverainiste",
+      "specialite": "Critique du système financier, macroéconomie et géopolitique",
+      "spectre": null,
+      "acces": "payant"
+    },
+    {
+      "id": "causeur",
+      "name": "Causeur",
+      "site": "https://www.causeur.fr",
+      "feed": "https://www.causeur.fr/feed",
+      "group": "independant",
+      "positionnement": "Droite conservatrice / Souverainiste",
+      "specialite": "Essais, débats culturels et société",
+      "spectre": 2,
+      "acces": "partiel"
+    }
+  ]
+}

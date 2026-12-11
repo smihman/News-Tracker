@@ -1,0 +1,99 @@
+# Compile l'APK Android et le publie dans une Release GitHub (téléchargeable depuis le téléphone).
+# Secrets requis (Settings → Secrets and variables → Actions) :
+#   ANDROID_KEYSTORE_BASE64    contenu de .secrets/ANDROID_KEYSTORE_BASE64.txt
+#   ANDROID_KEYSTORE_PASSWORD  contenu de .secrets/ANDROID_KEYSTORE_PASSWORD.txt
+# Variable facultative (onglet Variables) :
+#   API_URL                    URL du Worker Cloudflare, ex. https://news-worker.xxx.workers.dev
+name: APK Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'shared/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Dépendances
+        run: npm ci
+
+      - name: Vérification TypeScript
+        run: npx tsc --noEmit
+
+      - name: Génération du projet Android (prebuild)
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Clé de signature
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret ANDROID_KEYSTORE_BASE64 manquant (voir l'en-tête de ce fichier)"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+
+      - name: Compilation de l'APK (arm64)
+        working-directory: app/android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease --no-daemon \
+            -PreactNativeArchitectures=arm64-v8a \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.p12" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias=kiosque \
+            -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+
+      - name: Renommage
+        run: cp android/app/build/outputs/apk/release/app-release.apk "kiosque-1.0.${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kiosque-apk
+          path: app/kiosque-*.apk
+
+      - name: Publication (Release GitHub)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Kiosque 1.0.${{ github.run_number }}
+          files: app/kiosque-*.apk
+          make_latest: true
+          body: |
+            APK Android (arm64) — à ouvrir depuis le téléphone pour installer ou mettre à jour Kiosque.
+            Commit : ${{ github.sha }}

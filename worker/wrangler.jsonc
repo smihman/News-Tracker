@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "news-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+
+  // Toutes les 5 min, le Worker rafraîchit un lot de BATCH_SIZE sources « échues ».
+  // 20 sources / 5 par lot ⇒ chaque flux est relu toutes les ~15-20 min,
+  // tout en restant sous la limite de CPU de l'offre gratuite.
+  "triggers": { "crons": ["*/5 * * * *"] },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "news-db",
+      // Remplacer par l'id renvoyé par `npx wrangler d1 create news-db` avant le déploiement
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "vars": {
+    "BATCH_SIZE": "5",
+    "REFRESH_MINUTES": "15",
+    "RETENTION_DAYS": "90",
+    "IMAGE_ENRICH_LIMIT": "6"
+  }
+  // ADMIN_TOKEN : secret (`npx wrangler secret put ADMIN_TOKEN`), en local dans .dev.vars
+}

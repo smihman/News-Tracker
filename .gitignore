@@ -1,0 +1,20 @@
+node_modules/
+.wrangler/
+.dev.vars
+*.log
+.DS_Store
+dist/
+
+# Expo / Android (app)
+.expo/
+android/
+ios/
+*.apk
+*.aab
+*.keystore
+!debug.keystore
+
+# Clé de signature Android (ne jamais commiter)
+.secrets/
+*.p12
+*.jks

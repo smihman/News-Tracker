@@ -1,0 +1,278 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { tap } from '../../lib/actions';
+import { clearArticles, countArticles } from '../../lib/db';
+import { markAllRead } from '../../lib/library';
+import { apiBase, updateSettings, useSettings, type CardStyle, type ThemePref } from '../../lib/settings';
+import { useStore } from '../../lib/store';
+import { syncNow, syncStore, testApi } from '../../lib/sync';
+import { useTheme, type Theme } from '../../theme';
+
+type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+
+function Section({ title, children, t }: { title: string; children: ReactNode; t: Theme }) {
+  return (
+    <View style={styles.sectionWrap}>
+      <Text style={[styles.sectionTitle, { color: t.textMuted }]}>{title.toUpperCase()}</Text>
+      <View style={[styles.card, { backgroundColor: t.surface }]}>{children}</View>
+    </View>
+  );
+}
+
+function Row({ icon, label, hint, right, onPress, t, last }: {
+  icon: IconName;
+  label: string;
+  hint?: string;
+  right?: ReactNode;
+  onPress?: () => void;
+  t: Theme;
+  last?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      android_ripple={onPress ? { color: t.border } : undefined}
+      style={[styles.row, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: t.border }]}
+    >
+      <View style={[styles.rowIcon, { backgroundColor: t.accentSoft }]}>
+        <MaterialCommunityIcons name={icon} size={19} color={t.accent} />
+      </View>
+      <View style={styles.rowText}>
+        <Text style={[styles.rowLabel, { color: t.text, fontSize: t.fs(15.5) }]}>{label}</Text>
+        {hint ? <Text style={[styles.rowHint, { color: t.textMuted, fontSize: t.fs(13) }]}>{hint}</Text> : null}
+      </View>
+      {right}
+    </Pressable>
+  );
+}
+
+function Segmented<T extends string | number>({ options, value, onChange, t }: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  t: Theme;
+}) {
+  return (
+    <View style={[styles.segment, { backgroundColor: t.surfaceAlt }]}>
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <Pressable
+            key={String(o.value)}
+            onPress={() => {
+              tap();
+              onChange(o.value);
+            }}
+            style={[styles.segItem, active && { backgroundColor: t.surface, elevation: 2 }]}
+          >
+            <Text style={[styles.segText, { color: active ? t.text : t.textMuted }]}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export default function SettingsScreen() {
+  const t = useTheme();
+  const s = useSettings((x) => x);
+  const syncing = useStore(syncStore, (x) => x.syncing);
+  const [apiDraft, setApiDraft] = useState(s.apiUrl);
+  const [testing, setTesting] = useState(false);
+  const [cached, setCached] = useState<number | null>(null);
+  const syncId = useStore(syncStore, (x) => x.syncId);
+
+  useEffect(() => {
+    void countArticles().then(setCached);
+  }, [syncId]);
+
+  const saveApi = async () => {
+    const url = apiDraft.trim().replace(/\/+$/, '');
+    if (url === s.apiUrl) return;
+    if (url && !/^https?:\/\//i.test(url)) {
+      Alert.alert('Adresse invalide', 'Elle doit commencer par https://');
+      return;
+    }
+    updateSettings({ apiUrl: url });
+    if (url) {
+      setTesting(true);
+      try {
+        Alert.alert('Serveur connecté', await testApi(url));
+        void syncNow();
+      } catch (e) {
+        Alert.alert('Serveur injoignable', `${e instanceof Error ? e.message : e}\n\nL'app continue en lecture directe tant que le serveur ne répond pas.`);
+      } finally {
+        setTesting(false);
+      }
+    } else {
+      void syncNow();
+    }
+  };
+
+  const mode = apiBase(s) ? 'Serveur Cloudflare' : 'Lecture directe des flux';
+
+  return (
+    <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScreenHeader title="Réglages" />
+
+      <Section title="Affichage" t={t}>
+        <View style={styles.block}>
+          <Text style={[styles.blockLabel, { color: t.text }]}>Cartes</Text>
+          <Segmented<CardStyle>
+            t={t}
+            value={s.cardStyle}
+            onChange={(v) => updateSettings({ cardStyle: v })}
+            options={[
+              { value: 'mixte', label: 'Mixte' },
+              { value: 'grandes', label: 'Grandes' },
+              { value: 'compactes', label: 'Compactes' },
+            ]}
+          />
+        </View>
+        <View style={styles.block}>
+          <Text style={[styles.blockLabel, { color: t.text }]}>Taille du texte</Text>
+          <Segmented<number>
+            t={t}
+            value={s.textScale}
+            onChange={(v) => updateSettings({ textScale: v })}
+            options={[
+              { value: 0.9, label: 'Petit' },
+              { value: 1, label: 'Normal' },
+              { value: 1.12, label: 'Grand' },
+              { value: 1.25, label: 'Très grand' },
+            ]}
+          />
+        </View>
+        <View style={[styles.block, { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: t.border }]}>
+          <Text style={[styles.blockLabel, { color: t.text }]}>Thème</Text>
+          <Segmented<ThemePref>
+            t={t}
+            value={s.theme}
+            onChange={(v) => updateSettings({ theme: v })}
+            options={[
+              { value: 'auto', label: 'Auto' },
+              { value: 'clair', label: 'Clair' },
+              { value: 'sombre', label: 'Sombre' },
+            ]}
+          />
+        </View>
+        <Row
+          t={t}
+          last
+          icon="eye-off-outline"
+          label="Masquer les articles lus"
+          hint="Le fil ne montre que ce que vous n'avez pas encore ouvert"
+          right={
+            <Switch
+              value={s.hideRead}
+              onValueChange={(v) => {
+                tap();
+                updateSettings({ hideRead: v });
+              }}
+              trackColor={{ true: t.accent, false: t.surfaceAlt }}
+              thumbColor={s.hideRead ? t.onAccent : t.textFaint}
+            />
+          }
+        />
+      </Section>
+
+      <Section title="Actualisation" t={t}>
+        <Row
+          t={t}
+          icon="refresh"
+          label="Actualiser maintenant"
+          hint={`Mode : ${mode}`}
+          onPress={() => {
+            tap();
+            void syncNow();
+          }}
+          right={syncing ? <ActivityIndicator color={t.accent} /> : null}
+        />
+        <View style={styles.block}>
+          <View style={styles.apiHead}>
+            <MaterialCommunityIcons name="server-network" size={18} color={t.accent} />
+            <Text style={[styles.blockLabel, styles.apiTitle, { color: t.text }]}>Serveur (facultatif)</Text>
+            {testing ? <ActivityIndicator color={t.accent} /> : null}
+          </View>
+          <TextInput
+            value={apiDraft}
+            onChangeText={setApiDraft}
+            onEndEditing={saveApi}
+            placeholder="https://news-worker.xxx.workers.dev"
+            placeholderTextColor={t.textFaint}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            selectionColor={t.accent}
+            style={[styles.input, { backgroundColor: t.surfaceAlt, color: t.text }]}
+          />
+          <Text style={[styles.rowHint, { color: t.textMuted, marginTop: 6 }]}>
+            Avec le serveur Cloudflare : chargement instantané, historique et images complétées. Laissez vide pour lire les flux
+            directement depuis le téléphone.
+          </Text>
+        </View>
+      </Section>
+
+      <Section title="Données" t={t}>
+        <Row
+          t={t}
+          icon="check-all"
+          label="Tout marquer comme lu"
+          onPress={() => {
+            tap();
+            void markAllRead();
+          }}
+        />
+        <Row
+          t={t}
+          last
+          icon="delete-outline"
+          label="Vider le cache"
+          hint={cached !== null ? `${cached} articles enregistrés sur le téléphone` : undefined}
+          onPress={() =>
+            Alert.alert('Vider le cache ?', 'Les articles seront rechargés. Vos articles « À lire » sont conservés.', [
+              { text: 'Annuler', style: 'cancel' },
+              {
+                text: 'Vider',
+                style: 'destructive',
+                onPress: async () => {
+                  await clearArticles();
+                  setCached(0);
+                  void syncNow();
+                },
+              },
+            ])
+          }
+        />
+      </Section>
+
+      <Text style={[styles.version, { color: t.textFaint }]}>Kiosque {Constants.expoConfig?.version ?? ''}</Text>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { paddingBottom: 40 },
+  sectionWrap: { marginTop: 14 },
+  sectionTitle: { fontSize: 13, fontWeight: '700', letterSpacing: 0.8, marginHorizontal: 24, marginBottom: 8 },
+  card: { marginHorizontal: 12, borderRadius: 20, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 14 },
+  rowIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  rowText: { flex: 1, gap: 2 },
+  rowLabel: { fontWeight: '600' },
+  rowHint: { lineHeight: 18, fontSize: 13 },
+  block: { paddingHorizontal: 16, paddingVertical: 12 },
+  blockLabel: { fontSize: 15, fontWeight: '600', marginBottom: 10 },
+  segment: { flexDirection: 'row', borderRadius: 14, padding: 4 },
+  segItem: { flex: 1, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  segText: { fontSize: 13.5, fontWeight: '700' },
+  apiHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  apiTitle: { flex: 1, marginBottom: 0 },
+  input: { height: 46, borderRadius: 14, paddingHorizontal: 14, fontSize: 15, marginTop: 10 },
+  version: { textAlign: 'center', marginTop: 28, fontSize: 12.5 },
+});

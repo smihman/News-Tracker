@@ -1,0 +1,162 @@
+import { refreshNow, runScheduled, type Env } from './refresh.ts';
+import { SOURCES, SOURCES_BY_ID } from './sources.ts';
+
+const CORS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+};
+
+function json(data: unknown, status = 200, extra: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...extra },
+  });
+}
+
+interface ArticleRow {
+  id: string;
+  source_id: string;
+  url: string;
+  title: string;
+  summary: string | null;
+  image: string | null;
+  author: string | null;
+  published_at: number;
+}
+
+interface StatusRow {
+  source_id: string;
+  last_fetch: number | null;
+  last_ok: number | null;
+  last_status: number | null;
+  last_error: string | null;
+  item_count: number | null;
+  new_count: number | null;
+  consecutive_errors: number | null;
+}
+
+async function listArticles(env: Env, url: URL): Promise<Response> {
+  const p = url.searchParams;
+  const where: string[] = [];
+  const params: (string | number)[] = [];
+
+  const sources = (p.get('sources') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => SOURCES_BY_ID.has(s));
+  if (sources.length) {
+    where.push(`source_id IN (${sources.map(() => '?').join(',')})`);
+    params.push(...sources);
+  }
+
+  // Pagination par curseur « <published_at>_<id> » (stable même à date égale)
+  const cursor = p.get('cursor');
+  if (cursor) {
+    const [ts, id] = cursor.split('_');
+    const t = Number(ts);
+    if (Number.isFinite(t) && id) {
+      where.push('(published_at < ? OR (published_at = ? AND id < ?))');
+      params.push(t, t, id);
+    }
+  }
+
+  // Nouveautés depuis un instant donné (rafraîchissement incrémental côté app)
+  const since = Number(p.get('since'));
+  if (Number.isFinite(since) && since > 0) {
+    where.push('fetched_at > ?');
+    params.push(since);
+  }
+
+  const q = p.get('q')?.trim();
+  if (q) {
+    where.push('(title LIKE ? OR summary LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`);
+  }
+
+  const limit = Math.min(Math.max(Number(p.get('limit')) || 50, 1), 100);
+  const sql = `SELECT id, source_id, url, title, summary, image, author, published_at FROM articles
+    ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+    ORDER BY published_at DESC, id DESC LIMIT ?`;
+  const { results } = await env.DB.prepare(sql)
+    .bind(...params, limit)
+    .all<ArticleRow>();
+
+  const articles = results.map((r) => ({
+    id: r.id,
+    source: r.source_id,
+    url: r.url,
+    title: r.title,
+    summary: r.summary,
+    image: r.image,
+    author: r.author,
+    publishedAt: r.published_at,
+  }));
+  const last = results[results.length - 1];
+  const nextCursor = results.length === limit && last ? `${last.published_at}_${last.id}` : null;
+  return json({ articles, nextCursor }, 200, { 'Cache-Control': 'public, max-age=60' });
+}
+
+async function listSources(env: Env): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    `SELECT source_id, last_fetch, last_ok, last_status, last_error, item_count, new_count, consecutive_errors FROM feed_status`,
+  ).all<StatusRow>();
+  const st = new Map(results.map((r) => [r.source_id, r]));
+  const sources = SOURCES.map((s) => {
+    const r = st.get(s.id);
+    return {
+      ...s,
+      status: r
+        ? {
+            ok: (r.consecutive_errors ?? 0) === 0,
+            lastFetch: r.last_fetch,
+            lastOk: r.last_ok,
+            httpStatus: r.last_status,
+            error: r.last_error,
+            itemCount: r.item_count,
+            newCount: r.new_count,
+            consecutiveErrors: r.consecutive_errors,
+          }
+        : null,
+    };
+  });
+  return json({ sources }, 200, { 'Cache-Control': 'public, max-age=300' });
+}
+
+export default {
+  async fetch(req, env, ctx): Promise<Response> {
+    const url = new URL(req.url);
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+
+    try {
+      if (req.method === 'GET' && url.pathname === '/') {
+        return json({ name: 'news-worker', endpoints: ['/sources', '/articles'] });
+      }
+      if (req.method === 'GET' && url.pathname === '/sources') return await listSources(env);
+      if (req.method === 'GET' && url.pathname === '/articles') return await listArticles(env, url);
+
+      if (req.method === 'POST' && url.pathname === '/admin/refresh') {
+        if (!env.ADMIN_TOKEN || req.headers.get('Authorization') !== `Bearer ${env.ADMIN_TOKEN}`) {
+          return json({ error: 'unauthorized' }, 401);
+        }
+        const source = url.searchParams.get('source') ?? undefined;
+        return json({ outcomes: await refreshNow(env, Date.now(), source) });
+      }
+      return json({ error: 'not found' }, 404);
+    } catch (e) {
+      console.error(e);
+      return json({ error: 'internal error' }, 500);
+    }
+  },
+
+  async scheduled(controller, env, ctx): Promise<void> {
+    ctx.waitUntil(
+      runScheduled(env, controller.scheduledTime).then((outcomes) => {
+        for (const o of outcomes) {
+          if (o.ok) console.log(`[${o.source}] ${o.notModified ? '304' : `${o.items} items, ${o.inserted} nouveaux`}`);
+          else console.warn(`[${o.source}] ERREUR ${o.error}`);
+        }
+      }),
+    );
+  },
+} satisfies ExportedHandler<Env>;
