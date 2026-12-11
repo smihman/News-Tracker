@@ -162,6 +162,21 @@ export default function SettingsScreen() {
         />
         <Row
           t={t}
+          icon="chart-line"
+          label="Mes actions"
+          hint={
+            s.tickers.length
+              ? `${s.tickers.map((x) => x.symbol).join(', ')}${s.tickerAlerts ? ' · alertes activées' : ''}`
+              : 'Analyse IA et alertes sur vos valeurs (NVDA, AAPL…)'
+          }
+          onPress={() => {
+            tap();
+            router.push('/tickers');
+          }}
+          right={<MaterialCommunityIcons name="chevron-right" size={22} color={t.textFaint} />}
+        />
+        <Row
+          t={t}
           last
           icon="bell-ring-outline"
           label="Notification du digest"

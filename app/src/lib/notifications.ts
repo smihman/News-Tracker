@@ -53,6 +53,23 @@ export async function disableDigestNotifications(): Promise<void> {
   await Notifications.cancelAllScheduledNotificationsAsync();
 }
 
+/** Autorisation de notifier (demandée si besoin). */
+export async function ensureNotificationPermission(): Promise<boolean> {
+  let perm = await Notifications.getPermissionsAsync();
+  if (!perm.granted) perm = await Notifications.requestPermissionsAsync();
+  return perm.granted;
+}
+
+/** Notification immédiate (alertes « Mes actions ») ; `url` = écran à ouvrir au toucher. */
+export async function notifyNow(title: string, body: string, url: string): Promise<void> {
+  await Notifications.setNotificationChannelAsync('tickers', {
+    name: 'Alertes sur mes actions',
+    description: 'Actualité importante sur une action suivie',
+    importance: Notifications.AndroidImportance.HIGH,
+  });
+  await Notifications.scheduleNotificationAsync({ content: { title, body, data: { url } }, trigger: { channelId: 'tickers' } });
+}
+
 /** Au démarrage : reprogramme silencieusement (sans redemander l'autorisation). */
 export async function restoreDigestNotifications(): Promise<void> {
   if (!settingsStore.get().digestNotifications) return;

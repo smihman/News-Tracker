@@ -6,6 +6,7 @@ import { ActivityIndicator, AppState, Pressable, RefreshControl, StyleSheet, Tex
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 
 import { ArticleRow } from '../../components/ArticleRow';
+import { BriefCard } from '../../components/BriefCard';
 import type { CardVariant } from '../../components/ArticleCard';
 import { FilterChips } from '../../components/FilterChips';
 import { IconButton } from '../../components/IconButton';
@@ -185,6 +186,7 @@ export default function FeedScreen() {
           <RefreshControl refreshing={pulling} onRefresh={onRefresh} colors={[t.accent]} progressBackgroundColor={t.surface} />
         }
         ListEmptyComponent={empty}
+        ListHeaderComponent={filter === 'tout' && !searchOpen ? <BriefCard now={now} /> : null}
         ListFooterComponent={
           loadingMore ? (
             <ActivityIndicator color={t.accent} style={styles.footer} />

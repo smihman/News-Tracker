@@ -18,6 +18,12 @@ export interface Settings {
   digestNotifications: boolean;
   /** l'utilisateur a déjà répondu à la proposition d'activer les notifications */
   notificationsAsked: boolean;
+  /** « Mes actions » : tickers suivis (analyse IA dans l'onglet Finance) */
+  tickers: { symbol: string; name: string }[];
+  /** notification quand une action a une actualité importante */
+  tickerAlerts: boolean;
+  /** encart « En bref » replié en haut du Fil */
+  briefCollapsed: boolean;
 }
 
 /** Serveur par défaut : celui du dépôt (surchargeable par la variable GitHub API_URL). */
@@ -35,6 +41,9 @@ const DEFAULTS: Settings = {
   hideRead: false,
   digestNotifications: false,
   notificationsAsked: false,
+  tickers: [],
+  tickerAlerts: false,
+  briefCollapsed: false,
 };
 
 function load(): Settings {

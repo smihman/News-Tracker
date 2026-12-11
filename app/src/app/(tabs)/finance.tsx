@@ -6,7 +6,9 @@ import { ArticleRow } from '../../components/ArticleRow';
 import { DigestBody, EditionChips } from '../../components/DigestBody';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { EmptyState, Skeleton } from '../../components/States';
+import { TickersSection } from '../../components/TickerCard';
 import { useDigest } from '../../lib/digest';
+import { useTickerBrief } from '../../lib/tickers';
 import { useSettings } from '../../lib/settings';
 import { FINANCE_SOURCE_IDS } from '../../lib/sources';
 import { useStore } from '../../lib/store';
@@ -20,6 +22,7 @@ export default function FinanceScreen() {
   const t = useTheme();
   const now = useNow();
   const digest = useDigest('finance');
+  const tickers = useTickerBrief();
   const disabled = useSettings((s) => s.disabledSources);
   const hideRead = useSettings((s) => s.hideRead);
   const sources = useMemo(() => FINANCE_SOURCE_IDS.filter((id) => !disabled.includes(id)), [disabled]);
@@ -40,9 +43,10 @@ export default function FinanceScreen() {
 
   const header = (
     <View>
-      <ScreenHeader title="Finance" subtitle={longDate(now)}>
-        <EditionChips list={digest.list} currentId={digest.data?.digest.id} onSelect={digest.select} now={now} />
-      </ScreenHeader>
+      <ScreenHeader title="Finance" subtitle={longDate(now)} />
+      <TickersSection brief={tickers.brief} loading={tickers.loading} error={tickers.error} count={tickers.count} now={now} />
+      <Text style={[styles.section, { color: t.textMuted }]}>MARCHÉS · ANALYSE GLOBALE</Text>
+      <EditionChips list={digest.list} currentId={digest.data?.digest.id} onSelect={digest.select} now={now} />
       {digest.data ? (
         <DigestBody payload={digest.data} now={now} label="Analyse" />
       ) : digest.loading ? (
@@ -71,6 +75,7 @@ export default function FinanceScreen() {
             onRefresh={() => {
               setPulling(true);
               void digest.refresh();
+              void tickers.refresh();
               void syncNow();
             }}
             colors={[t.accent]}

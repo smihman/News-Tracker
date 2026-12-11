@@ -368,6 +368,90 @@
       "spectre": null,
       "acces": "gratuit",
       "lang": "en"
+    },
+    {
+      "id": "cnbcmarkets",
+      "name": "CNBC Markets",
+      "site": "https://www.cnbc.com/markets/",
+      "feed": "https://www.cnbc.com/id/20910258/device/rss/rss.html",
+      "group": "finance",
+      "positionnement": "Marchés américains (anglais)",
+      "specialite": "Wall Street, indices, obligations, devises",
+      "spectre": null,
+      "acces": "gratuit",
+      "lang": "en"
+    },
+    {
+      "id": "cnbcearnings",
+      "name": "CNBC Earnings",
+      "site": "https://www.cnbc.com/earnings/",
+      "feed": "https://www.cnbc.com/id/15839135/device/rss/rss.html",
+      "group": "finance",
+      "positionnement": "Résultats d'entreprises US (anglais)",
+      "specialite": "Publications trimestrielles, prévisions",
+      "spectre": null,
+      "acces": "gratuit",
+      "lang": "en"
+    },
+    {
+      "id": "cnbctech",
+      "name": "CNBC Tech",
+      "site": "https://www.cnbc.com/technology/",
+      "feed": "https://www.cnbc.com/id/19854910/device/rss/rss.html",
+      "group": "finance",
+      "positionnement": "Tech américaine (anglais)",
+      "specialite": "Big Tech, IA, semi-conducteurs",
+      "spectre": null,
+      "acces": "gratuit",
+      "lang": "en"
+    },
+    {
+      "id": "investingus",
+      "name": "Investing.com US",
+      "site": "https://www.investing.com",
+      "feed": "https://www.investing.com/rss/news_25.rss",
+      "group": "finance",
+      "positionnement": "Actions américaines (anglais)",
+      "specialite": "Valeurs, notes d'analystes, mouvements de marché",
+      "spectre": null,
+      "acces": "gratuit",
+      "lang": "en"
+    },
+    {
+      "id": "benzinga",
+      "name": "Benzinga",
+      "site": "https://www.benzinga.com",
+      "feed": "https://www.benzinga.com/feed",
+      "group": "finance",
+      "positionnement": "Actualité boursière US (anglais)",
+      "specialite": "Valeurs du jour, analystes, options",
+      "spectre": null,
+      "acces": "gratuit",
+      "lang": "en"
+    },
+    {
+      "id": "seekingalpha",
+      "name": "Seeking Alpha",
+      "site": "https://seekingalpha.com",
+      "feed": "https://seekingalpha.com/market_currents.xml",
+      "group": "finance",
+      "positionnement": "Brèves de marché (anglais)",
+      "specialite": "Annonces d'entreprises, résultats, analyses",
+      "spectre": null,
+      "acces": "partiel",
+      "lang": "en"
+    },
+    {
+      "id": "fed",
+      "name": "Réserve fédérale (Fed)",
+      "site": "https://www.federalreserve.gov",
+      "feed": "https://www.federalreserve.gov/feeds/press_all.xml",
+      "group": "finance",
+      "positionnement": "Banque centrale américaine (anglais)",
+      "specialite": "Taux directeurs, communiqués, régulation bancaire",
+      "spectre": null,
+      "acces": "gratuit",
+      "lang": "en"
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { geminiBudget } from './ai.ts';
 import { currentEdition, generateDigest, listDigests, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
 import { refreshNow, runScheduled, type Env } from './refresh.ts';
+import { parseTickers, tickerBrief } from './tickers.ts';
 import { SOURCES, SOURCES_BY_ID } from './sources.ts';
 
 const CORS: Record<string, string> = {
@@ -132,7 +133,7 @@ export default {
 
     try {
       if (req.method === 'GET' && url.pathname === '/') {
-        return json({ name: 'news-worker', endpoints: ['/sources', '/articles', '/digest?kind=general|finance', '/digests', '/usage?days=7'] });
+        return json({ name: 'news-worker', endpoints: ['/sources', '/articles', '/digest?kind=general|finance', '/digests', '/usage?days=7', '/tickers/brief?t=NVDA:Nvidia'] });
       }
       if (req.method === 'GET' && url.pathname === '/sources') return await listSources(env);
       if (req.method === 'GET' && url.pathname === '/articles') return await listArticles(env, url);
@@ -152,7 +153,17 @@ export default {
         return json({ digests: await listDigests(env, kind, limit) }, 200, { 'Cache-Control': 'public, max-age=120' });
       }
 
+      // « Mes actions » : t=NVDA:Nvidia,AAPL:Apple (12 max)
+      if (req.method === 'GET' && url.pathname === '/tickers/brief') {
+        const tickers = parseTickers(url.searchParams.get('t'));
+        return json(await tickerBrief(env, tickers, Date.now()), 200, { 'Cache-Control': 'private, max-age=60' });
+      }
+
       const authorized = !!env.ADMIN_TOKEN && req.headers.get('Authorization') === `Bearer ${env.ADMIN_TOKEN}`;
+      if (req.method === 'POST' && url.pathname === '/admin/tickers') {
+        if (!authorized) return json({ error: 'unauthorized' }, 401);
+        return json(await tickerBrief(env, parseTickers(url.searchParams.get('t')), Date.now(), true));
+      }
       if (req.method === 'POST' && url.pathname === '/admin/refresh') {
         if (!authorized) return json({ error: 'unauthorized' }, 401);
         const source = url.searchParams.get('source') ?? undefined;
