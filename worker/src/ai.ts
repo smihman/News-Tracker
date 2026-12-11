@@ -1,7 +1,8 @@
-// Appel d'un modèle de langage, gratuitement :
-// - Gemini (Google AI Studio, offre gratuite) si GEMINI_API_KEY est défini,
-// - sinon Workers AI (allocation gratuite quotidienne de Cloudflare).
-// Chaque appel renvoie sa consommation de tokens pour le suivi des coûts.
+// Appel d'un modèle de langage :
+// - Workers AI (allocation gratuite quotidienne de Cloudflare) par défaut,
+// - Gemini (Google AI Studio) en secours si GEMINI_API_KEY est défini, sous plafond mensuel
+//   GEMINI_BUDGET_EUR (dépense estimée et enregistrée dans D1, coupure à 90 % du plafond).
+// Chaque appel renvoie et enregistre sa consommation de tokens.
 
 export interface AiEnv {
   AI: Ai;
@@ -13,15 +14,23 @@ export interface AiEnv {
   GEMINI_ROLE?: string;
   /** usage interne (tests) : forcer un fournisseur */
   AI_FORCE?: 'gemini' | 'workers';
-  /** Prix en $ par million de tokens (entrée / sortie) pour l'estimation ; 0 = offre gratuite */
-  AI_PRICE_IN?: string;
-  AI_PRICE_OUT?: string;
+  /** Prix Gemini en $ par million de tokens (entrée / sortie), pour le plafond de dépense */
+  GEMINI_PRICE_IN?: string;
+  GEMINI_PRICE_OUT?: string;
+  /** Plafond mensuel Gemini en euros (coupé à 90 % par sécurité) ; 0 = Gemini désactivé */
+  GEMINI_BUDGET_EUR?: string;
+  /** Nombre maximum d'appels Gemini par jour (garde-fou contre une boucle) */
+  GEMINI_MAX_CALLS_PER_DAY?: string;
+  /** Conversion pour le plafond (volontairement un peu haute : on surestime la dépense) */
+  EUR_PER_USD?: string;
+  /** Base D1 : nécessaire au suivi de la dépense */
+  DB?: D1Database;
 }
 
 export interface AiUsage {
   tokensIn: number;
   tokensOut: number;
-  /** estimation en dollars selon AI_PRICE_IN / AI_PRICE_OUT */
+  /** estimation en dollars (Gemini : GEMINI_PRICE_* ; Workers AI : 0, allocation gratuite) */
   costUsd: number;
 }
 
@@ -35,13 +44,101 @@ export interface AiResult {
 const DEFAULT_MODEL = '@cf/mistralai/mistral-small-3.1-24b-instruct';
 const DEFAULT_FALLBACK = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 
-function usage(env: AiEnv, tokensIn?: number, tokensOut?: number): AiUsage | null {
+function usage(tokensIn: number | undefined, tokensOut: number | undefined, priceIn = 0, priceOut = 0): AiUsage | null {
   if (!tokensIn && !tokensOut) return null;
-  const pin = Number(env.AI_PRICE_IN) || 0;
-  const pout = Number(env.AI_PRICE_OUT) || 0;
   const i = tokensIn ?? 0;
   const o = tokensOut ?? 0;
-  return { tokensIn: i, tokensOut: o, costUsd: Math.round(((i * pin + o * pout) / 1e6) * 1e6) / 1e6 };
+  return { tokensIn: i, tokensOut: o, costUsd: Math.round(((i * priceIn + o * priceOut) / 1e6) * 1e6) / 1e6 };
+}
+
+// ---------- Plafond de dépense Gemini ----------
+
+const num = (v: string | undefined, def: number) => {
+  const n = Number(v);
+  return v !== undefined && v !== '' && Number.isFinite(n) ? n : def;
+};
+
+function periods(now = Date.now()): { month: string; day: string } {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(new Date(now))
+      .map((x) => [x.type, x.value]),
+  );
+  return { month: `${p.year}-${p.month}`, day: `${p.year}-${p.month}-${p.day}` };
+}
+
+export interface GeminiBudget {
+  month: string;
+  budgetEur: number;
+  /** seuil de coupure effectif (90 % du budget) */
+  cutoffEur: number;
+  spentEur: number;
+  spentUsd: number;
+  callsToday: number;
+  maxCallsPerDay: number;
+  callsMonth: number;
+  tokensInMonth: number;
+  tokensOutMonth: number;
+  available: boolean;
+  reason: string | null;
+}
+
+/** État du budget Gemini du mois en cours (heure de Paris). */
+export async function geminiBudget(env: AiEnv): Promise<GeminiBudget> {
+  const { month, day } = periods();
+  const budgetEur = num(env.GEMINI_BUDGET_EUR, 5);
+  const maxCallsPerDay = num(env.GEMINI_MAX_CALLS_PER_DAY, 20);
+  const eurPerUsd = num(env.EUR_PER_USD, 0.95);
+  type Row = { period: string; calls: number; tokens_in: number; tokens_out: number; cost_usd: number };
+  const rows = env.DB
+    ? (
+        await env.DB.prepare("SELECT period, calls, tokens_in, tokens_out, cost_usd FROM ai_spend WHERE provider = 'gemini' AND period IN (?, ?)")
+          .bind(month, day)
+          .all<Row>()
+      ).results
+    : [];
+  const m = rows.find((r) => r.period === month);
+  const d = rows.find((r) => r.period === day);
+  const spentUsd = m?.cost_usd ?? 0;
+  const spentEur = Math.round(spentUsd * eurPerUsd * 10000) / 10000;
+  const cutoffEur = budgetEur * 0.9;
+  const callsToday = d?.calls ?? 0;
+
+  let reason: string | null = null;
+  if (!env.GEMINI_API_KEY) reason = 'clé GEMINI_API_KEY absente';
+  else if (!env.DB) reason = 'suivi de dépense indisponible';
+  else if (budgetEur <= 0) reason = 'Gemini désactivé (budget 0)';
+  else if (spentEur >= cutoffEur) reason = `budget du mois atteint (${spentEur.toFixed(2)} € / ${budgetEur} €)`;
+  else if (callsToday >= maxCallsPerDay) reason = `plafond de ${maxCallsPerDay} appels/jour atteint`;
+
+  return {
+    month,
+    budgetEur,
+    cutoffEur,
+    spentEur,
+    spentUsd,
+    callsToday,
+    maxCallsPerDay,
+    callsMonth: m?.calls ?? 0,
+    tokensInMonth: m?.tokens_in ?? 0,
+    tokensOutMonth: m?.tokens_out ?? 0,
+    available: reason === null,
+    reason,
+  };
+}
+
+async function recordSpend(env: AiEnv, provider: string, u: AiUsage | null): Promise<void> {
+  if (!env.DB) return;
+  const { month, day } = periods();
+  const stmt = env.DB.prepare(
+    `INSERT INTO ai_spend (period, provider, calls, tokens_in, tokens_out, cost_usd) VALUES (?, ?, 1, ?, ?, ?)
+     ON CONFLICT(period, provider) DO UPDATE SET calls = calls + 1, tokens_in = tokens_in + excluded.tokens_in,
+       tokens_out = tokens_out + excluded.tokens_out, cost_usd = cost_usd + excluded.cost_usd`,
+  );
+  const i = u?.tokensIn ?? 0;
+  const o = u?.tokensOut ?? 0;
+  const c = u?.costUsd ?? 0;
+  await env.DB.batch([stmt.bind(month, provider, i, o, c), stmt.bind(day, provider, i, o, c)]);
 }
 
 // ---------- Gemini ----------
@@ -52,6 +149,10 @@ interface GeminiResponse {
 }
 
 async function gemini(env: AiEnv, system: string, user: string, maxTokens: number, schema?: object): Promise<AiResult> {
+  // Plafond de dépense : on vérifie AVANT d'appeler (sinon repli sur Workers AI, gratuit)
+  const budget = await geminiBudget(env);
+  if (!budget.available) throw new Error(`Gemini non utilisé : ${budget.reason}`);
+
   // Flash-Lite : le modèle le moins cher, suffisant pour de la synthèse
   const model = env.GEMINI_MODEL || 'gemini-flash-lite-latest';
   const t0 = Date.now();
@@ -81,14 +182,18 @@ async function gemini(env: AiEnv, system: string, user: string, maxTokens: numbe
 
   const data = (await res.json()) as GeminiResponse;
   const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-  if (!text) throw new Error('Gemini : réponse vide');
   const u = data.usageMetadata;
-  return {
-    text,
-    model: `gemini:${model}`,
-    usage: usage(env, u?.promptTokenCount, (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0)),
-    ms: Date.now() - t0,
-  };
+  // Prix par défaut volontairement hauts (on surestime la dépense pour ne jamais dépasser le plafond)
+  const cost = usage(
+    u?.promptTokenCount,
+    (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0),
+    num(env.GEMINI_PRICE_IN, 0.3),
+    num(env.GEMINI_PRICE_OUT, 2.5),
+  );
+  // Réponse reçue = appel facturable : on l'enregistre même si le texte est ensuite inexploitable
+  await recordSpend(env, 'gemini', cost);
+  if (!text) throw new Error('Gemini : réponse vide');
+  return { text, model: `gemini:${model}`, usage: cost, ms: Date.now() - t0 };
 }
 
 // ---------- Workers AI ----------
@@ -116,7 +221,10 @@ async function workersAi(env: AiEnv, model: string, system: string, user: string
   else if (o?.choices?.[0]?.message?.content) text = o.choices[0].message.content;
   else if (Array.isArray(o?.output)) text = o.output.filter((x) => x.type === 'message').flatMap((x) => x.content ?? []).map((c) => c.text ?? '').join('');
   if (!text) throw new Error(`${model} : réponse vide`);
-  return { text, model, usage: usage(env, o.usage?.prompt_tokens, o.usage?.completion_tokens), ms: Date.now() - t0 };
+  // Workers AI : allocation gratuite, coût 0 ; on garde les tokens pour le suivi
+  const u = usage(o.usage?.prompt_tokens, o.usage?.completion_tokens);
+  await recordSpend(env, 'workers-ai', u);
+  return { text, model, usage: u, ms: Date.now() - t0 };
 }
 
 /**

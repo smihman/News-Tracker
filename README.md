@@ -69,6 +69,10 @@ que si une clé est configurée (offre gratuite de Google AI Studio) :
 cd worker && npx wrangler secret put GEMINI_API_KEY
 ```
 
+**Plafond de dépense Gemini : 5 € / mois** (`GEMINI_BUDGET_EUR`). La dépense est estimée à chaque appel (tokens × prix
+volontairement surestimés), enregistrée dans D1, et Gemini n'est plus appelé au-delà de 90 % du plafond ni au-delà
+de 20 appels par jour : les digests repassent alors sur Workers AI (gratuit). État du budget : `GET /usage`.
+
 Pour faire passer Gemini en premier : `"GEMINI_ROLE": "primary"` dans les `vars` de `wrangler.jsonc`.
 Test : `POST /admin/digest?kind=general&provider=gemini` · consommation : `GET /usage?days=7`.
 

@@ -1,3 +1,4 @@
+import { geminiBudget } from './ai.ts';
 import { currentEdition, generateDigest, listDigests, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
 import { refreshNow, runScheduled, type Env } from './refresh.ts';
 import { SOURCES, SOURCES_BY_ID } from './sources.ts';
@@ -143,7 +144,8 @@ export default {
       }
       if (req.method === 'GET' && url.pathname === '/usage') {
         const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 7, 1), 90);
-        return json(await usageReport(env, days));
+        const [report, gemini] = await Promise.all([usageReport(env, days), geminiBudget(env)]);
+        return json({ gemini, ...report });
       }
       if (req.method === 'GET' && url.pathname === '/digests') {
         const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 9, 1), 30);

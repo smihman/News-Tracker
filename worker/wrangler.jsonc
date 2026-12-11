@@ -30,7 +30,15 @@
     "IMAGE_ENRICH_LIMIT": "6",
     "DIGEST_TIMES": "07:00,12:00,18:00",
     "AI_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
-    "AI_FALLBACK_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    "AI_FALLBACK_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+
+    // Plafond Gemini : au-delà de 90 % du budget mensuel, Gemini n'est plus appelé (repli Workers AI, gratuit).
+    // Prix en $ par million de tokens, volontairement surestimés pour ne jamais dépasser le plafond.
+    "GEMINI_BUDGET_EUR": "5",
+    "GEMINI_MAX_CALLS_PER_DAY": "20",
+    "GEMINI_PRICE_IN": "0.30",
+    "GEMINI_PRICE_OUT": "2.50",
+    "EUR_PER_USD": "0.95"
   }
   // Secrets : ADMIN_TOKEN (obligatoire), GEMINI_API_KEY (facultatif : Gemini en secours si Workers AI échoue).
   // Pour faire passer Gemini en premier : ajouter "GEMINI_ROLE": "primary" dans vars.
