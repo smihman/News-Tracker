@@ -1,5 +1,5 @@
 // Digests IA : « L'essentiel » (actualité générale) et « Finance », 3 éditions par jour.
-import { generate, parseJsonLoose, type AiEnv } from './ai.ts';
+import { generate, parseJsonLoose, type AiEnv, type AiUsage } from './ai.ts';
 import { FINANCE_IDS, GENERAL_IDS, SOURCES_BY_ID, spectreLabel } from './sources.ts';
 
 export type DigestKind = 'general' | 'finance';
@@ -37,7 +37,42 @@ export interface DigestData {
   fx: Fx | null;
   model: string;
   articleCount: number;
+  /** lignes envoyées à l'IA après regroupement des dépêches identiques */
+  promptLines?: number;
+  usage?: AiUsage | null;
 }
+
+// Schémas de sortie (imposés à Gemini ; décrits dans le prompt pour Workers AI)
+const topicSchema = (extra: 'angle' | 'impact') => ({
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    summary: { type: 'string' },
+    [extra]: { type: ['string', 'null'] },
+    articles: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['title', 'summary', 'articles'],
+});
+const SCHEMA_GENERAL = {
+  type: 'object',
+  properties: {
+    headline: { type: 'string' },
+    intro: { type: 'string' },
+    topics: { type: 'array', items: topicSchema('angle'), maxItems: 8 },
+    briefs: { type: 'array', items: { type: 'string' }, maxItems: 6 },
+  },
+  required: ['headline', 'intro', 'topics', 'briefs'],
+};
+const SCHEMA_FINANCE = {
+  type: 'object',
+  properties: {
+    headline: { type: 'string' },
+    intro: { type: 'string' },
+    topics: { type: 'array', items: topicSchema('impact'), maxItems: 7 },
+    watch: { type: 'array', items: { type: 'string' }, maxItems: 5 },
+  },
+  required: ['headline', 'intro', 'topics', 'watch'],
+};
 
 // ---------- Heure de Paris ----------
 
@@ -213,24 +248,38 @@ export async function generateDigest(env: DigestEnv, kind: DigestKind, edition: 
       : await pickArticles(env, FINANCE_IDS, now - Math.max(span, 12 * hour), 12, 130);
   if (rows.length < 5) throw new Error(`Pas assez d'articles (${rows.length})`);
 
-  const lines = rows
-    .map((r, i) => {
-      const s = SOURCES_BY_ID.get(r.source_id);
-      const who = kind === 'general' ? `${s?.name ?? r.source_id} (${spectreLabel(s?.spectre ?? null)})` : `${s?.name ?? r.source_id}${s?.lang === 'en' ? ' [EN]' : ''}`;
-      return `a${i + 1} | ${who} | ${r.title}${r.summary ? ` — ${clip(r.summary, 170)}` : ''}`;
+  // Dépêches reprises à l'identique par plusieurs médias : une seule ligne, tous les médias listés
+  // (moins de tokens, sans perdre l'information « qui couvre quoi »).
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) {
+    const key = norm(r.title).replace(/\s+/g, ' ').trim().slice(0, 90);
+    const g = groups.get(key);
+    if (g) g.push(r);
+    else groups.set(key, [r]);
+  }
+  const packed = [...groups.values()];
+  const who = (r: Row) => {
+    const s = SOURCES_BY_ID.get(r.source_id);
+    return kind === 'general' ? `${s?.name ?? r.source_id} (${spectreLabel(s?.spectre ?? null)})` : `${s?.name ?? r.source_id}${s?.lang === 'en' ? ' [EN]' : ''}`;
+  };
+  const lines = packed
+    .map((g, i) => {
+      const summary = g.find((r) => r.summary)?.summary;
+      return `a${i + 1} | ${g.map(who).join(', ')} | ${g[0].title}${summary ? ` — ${clip(summary, 170)}` : ''}`;
     })
     .join('\n');
 
   const fx = kind === 'finance' ? await fetchFx() : null;
-  const { text, model } = await generate(
+  const { text, model, usage } = await generate(
     env,
     kind === 'general' ? SYSTEM_GENERAL : SYSTEM_FINANCE,
     kind === 'general' ? promptGeneral(lines, edition, hours) : promptFinance(lines, edition, hours, fx),
-    3500,
+    3000,
+    kind === 'general' ? SCHEMA_GENERAL : SCHEMA_FINANCE,
   );
 
   const raw = parseJsonLoose<RawDigest>(text);
-  const idMap = new Map(rows.map((r, i) => [`a${i + 1}`, r.id]));
+  const idMap = new Map(packed.map((g, i) => [`a${i + 1}`, g.map((r) => r.id)]));
   const rawTopics: DigestTopic[] = (Array.isArray(raw.topics) ? raw.topics : [])
     .map((t: Record<string, unknown>) => ({
       title: str(t?.title, 120),
@@ -239,9 +288,9 @@ export async function generateDigest(env: DigestEnv, kind: DigestKind, edition: 
       impact: str(t?.impact, 400) || null,
       articles: [
         ...new Set(
-          (Array.isArray(t?.articles) ? t.articles : [])
-            .map((a: unknown) => idMap.get(String(a).trim().replace(/^(\d+)$/, 'a$1')))
-            .filter((x: string | undefined): x is string => !!x),
+          (Array.isArray(t?.articles) ? t.articles : []).flatMap(
+            (a: unknown) => idMap.get(String(a).trim().replace(/^(\d+)$/, 'a$1')) ?? [],
+          ),
         ),
       ].slice(0, 15),
     }))
@@ -264,6 +313,8 @@ export async function generateDigest(env: DigestEnv, kind: DigestKind, edition: 
     fx,
     model,
     articleCount: rows.length,
+    promptLines: packed.length,
+    usage,
   };
   await env.DB.prepare('INSERT OR REPLACE INTO digests (id, kind, edition, created_at, model, data) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(digest.id, kind, edition, now, model, JSON.stringify(digest))
@@ -367,6 +418,36 @@ export async function readDigest(env: DigestEnv, kind: DigestKind, id?: string |
     }
   }
   return { digest, articles };
+}
+
+/** Consommation IA des derniers jours (tokens et coût estimé), à partir des digests enregistrés. */
+export async function usageReport(env: DigestEnv, days: number) {
+  const since = Date.now() - days * 86_400_000;
+  const { results } = await env.DB.prepare('SELECT id, kind, created_at, model, data FROM digests WHERE created_at > ? ORDER BY created_at DESC')
+    .bind(since)
+    .all<{ id: string; kind: string; created_at: number; model: string; data: string }>();
+  const runs = results.map((r) => {
+    const d = JSON.parse(r.data) as DigestData;
+    return {
+      id: r.id,
+      model: r.model,
+      articles: d.articleCount,
+      lines: d.promptLines ?? d.articleCount,
+      tokensIn: d.usage?.tokensIn ?? null,
+      tokensOut: d.usage?.tokensOut ?? null,
+      costUsd: d.usage?.costUsd ?? null,
+    };
+  });
+  const sum = (k: 'tokensIn' | 'tokensOut' | 'costUsd') => runs.reduce((n, r) => n + (r[k] ?? 0), 0);
+  return {
+    days,
+    digests: runs.length,
+    totals: { tokensIn: sum('tokensIn'), tokensOut: sum('tokensOut'), costUsd: Math.round(sum('costUsd') * 1e6) / 1e6 },
+    perDigestAvg: runs.length
+      ? { tokensIn: Math.round(sum('tokensIn') / runs.length), tokensOut: Math.round(sum('tokensOut') / runs.length) }
+      : null,
+    runs,
+  };
 }
 
 export async function listDigests(env: DigestEnv, kind: DigestKind, limit: number) {

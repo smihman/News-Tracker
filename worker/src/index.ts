@@ -1,4 +1,4 @@
-import { currentEdition, generateDigest, listDigests, readDigest, type DigestKind, type Edition } from './digest.ts';
+import { currentEdition, generateDigest, listDigests, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
 import { refreshNow, runScheduled, type Env } from './refresh.ts';
 import { SOURCES, SOURCES_BY_ID } from './sources.ts';
 
@@ -131,7 +131,7 @@ export default {
 
     try {
       if (req.method === 'GET' && url.pathname === '/') {
-        return json({ name: 'news-worker', endpoints: ['/sources', '/articles', '/digest?kind=general|finance', '/digests'] });
+        return json({ name: 'news-worker', endpoints: ['/sources', '/articles', '/digest?kind=general|finance', '/digests', '/usage?days=7'] });
       }
       if (req.method === 'GET' && url.pathname === '/sources') return await listSources(env);
       if (req.method === 'GET' && url.pathname === '/articles') return await listArticles(env, url);
@@ -140,6 +140,10 @@ export default {
       if (req.method === 'GET' && url.pathname === '/digest') {
         const d = await readDigest(env, kind, url.searchParams.get('id'));
         return d ? json(d, 200, { 'Cache-Control': 'public, max-age=120' }) : json({ error: 'aucun digest' }, 404);
+      }
+      if (req.method === 'GET' && url.pathname === '/usage') {
+        const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 7, 1), 90);
+        return json(await usageReport(env, days));
       }
       if (req.method === 'GET' && url.pathname === '/digests') {
         const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 9, 1), 30);
@@ -160,7 +164,7 @@ export default {
         // ?model= : essai d'un autre modèle Workers AI (comparaison de qualité)
         const model = url.searchParams.get('model');
         const d = await generateDigest(model ? { ...env, AI_MODEL: model, GEMINI_API_KEY: undefined } : env, kind, edition, now);
-        return json({ ok: true, id: d.id, model: d.model, topics: d.topics.length, articles: d.articleCount, ms: Date.now() - t0 });
+        return json({ ok: true, id: d.id, model: d.model, topics: d.topics.length, articles: d.articleCount, lines: d.promptLines, usage: d.usage, ms: Date.now() - t0 });
       }
       return json({ error: 'not found' }, 404);
     } catch (e) {
