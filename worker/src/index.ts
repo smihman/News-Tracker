@@ -161,9 +161,15 @@ export default {
         const now = Date.now();
         const edition = (url.searchParams.get('edition') as Edition | null) ?? currentEdition(now, env.DIGEST_TIMES);
         const t0 = Date.now();
-        // ?model= : essai d'un autre modèle Workers AI (comparaison de qualité)
+        // ?model= : essai d'un autre modèle Workers AI ; ?provider=gemini|workers : forcer un fournisseur
         const model = url.searchParams.get('model');
-        const d = await generateDigest(model ? { ...env, AI_MODEL: model, GEMINI_API_KEY: undefined } : env, kind, edition, now);
+        const provider = url.searchParams.get('provider');
+        const testEnv = model
+          ? { ...env, AI_MODEL: model, AI_FORCE: 'workers' as const }
+          : provider === 'gemini' || provider === 'workers'
+            ? { ...env, AI_FORCE: provider as 'gemini' | 'workers' }
+            : env;
+        const d = await generateDigest(testEnv, kind, edition, now);
         return json({ ok: true, id: d.id, model: d.model, topics: d.topics.length, articles: d.articleCount, lines: d.promptLines, usage: d.usage, ms: Date.now() - t0 });
       }
       return json({ error: 'not found' }, 404);

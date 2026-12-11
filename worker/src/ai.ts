@@ -9,6 +9,10 @@ export interface AiEnv {
   AI_FALLBACK_MODEL?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
+  /** « fallback » (défaut) : Gemini seulement si Workers AI échoue ; « primary » : Gemini d'abord */
+  GEMINI_ROLE?: string;
+  /** usage interne (tests) : forcer un fournisseur */
+  AI_FORCE?: 'gemini' | 'workers';
   /** Prix en $ par million de tokens (entrée / sortie) pour l'estimation ; 0 = offre gratuite */
   AI_PRICE_IN?: string;
   AI_PRICE_OUT?: string;
@@ -115,12 +119,25 @@ async function workersAi(env: AiEnv, model: string, system: string, user: string
   return { text, model, usage: usage(env, o.usage?.prompt_tokens, o.usage?.completion_tokens), ms: Date.now() - t0 };
 }
 
-/** Génère du JSON avec repli automatique d'un fournisseur à l'autre. */
+/**
+ * Génère du JSON avec repli automatique d'un fournisseur à l'autre.
+ * GEMINI_ROLE = « fallback » (défaut) : Workers AI → Gemini → modèle de secours Workers AI
+ *             = « primary »           : Gemini → Workers AI → modèle de secours Workers AI
+ * AI_FORCE = « gemini » ou « workers » : un seul fournisseur (tests via /admin/digest?provider=…)
+ */
 export async function generate(env: AiEnv, system: string, user: string, maxTokens = 3000, schema?: object): Promise<AiResult> {
-  const attempts: (() => Promise<AiResult>)[] = [];
-  if (env.GEMINI_API_KEY) attempts.push(() => gemini(env, system, user, maxTokens, schema));
-  attempts.push(() => workersAi(env, env.AI_MODEL || DEFAULT_MODEL, system, user, maxTokens));
-  attempts.push(() => workersAi(env, env.AI_FALLBACK_MODEL || DEFAULT_FALLBACK, system, user, maxTokens));
+  const g = () => gemini(env, system, user, maxTokens, schema);
+  const w1 = () => workersAi(env, env.AI_MODEL || DEFAULT_MODEL, system, user, maxTokens);
+  const w2 = () => workersAi(env, env.AI_FALLBACK_MODEL || DEFAULT_FALLBACK, system, user, maxTokens);
+  const hasGemini = !!env.GEMINI_API_KEY;
+
+  let attempts: (() => Promise<AiResult>)[];
+  if (env.AI_FORCE === 'gemini') attempts = hasGemini ? [g] : [];
+  else if (env.AI_FORCE === 'workers') attempts = [w1, w2];
+  else if (hasGemini && env.GEMINI_ROLE === 'primary') attempts = [g, w1, w2];
+  else if (hasGemini) attempts = [w1, g, w2];
+  else attempts = [w1, w2];
+  if (!attempts.length) throw new Error('GEMINI_API_KEY absent');
 
   const errors: string[] = [];
   for (const attempt of attempts) {
