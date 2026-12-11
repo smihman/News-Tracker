@@ -1,6 +1,6 @@
 # News-Tracker
 
-**Kiosque** : une app Android (APK, sans store) qui suit 30 médias français et internationaux de tous bords,
+**Kiosque** : une app Android (APK, sans store) qui suit 32 médias français et internationaux de tous bords,
 avec un digest IA trois fois par jour. Tout tourne sur des offres gratuites (GitHub, Cloudflare).
 
 ```

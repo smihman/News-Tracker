@@ -15,6 +15,7 @@ export interface Source {
   acces: Acces;
   lang?: string;
   stripTitleSuffix?: string;
+  stripTitlePattern?: string;
   noSummary?: boolean;
 }
 

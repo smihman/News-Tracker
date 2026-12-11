@@ -167,14 +167,33 @@ export async function fetchOgImage(pageUrl: string, timeoutMs = 8000): Promise<s
 
 export interface SourceOptions {
   stripTitleSuffix?: string;
+  /** expression régulière (Unicode) retirée du début/de l'intérieur des titres */
+  stripTitlePattern?: string;
   noSummary?: boolean;
+}
+
+const patternCache = new Map<string, RegExp | null>();
+function compile(p: string): RegExp | null {
+  if (!patternCache.has(p)) {
+    try {
+      patternCache.set(p, new RegExp(p, 'u'));
+    } catch {
+      patternCache.set(p, null);
+    }
+  }
+  return patternCache.get(p) ?? null;
 }
 
 /** Applique les options propres à une source (ex. « - Les Echos » ajouté par Google News). */
 export function adaptItems<T extends { title: string; summary: string | null }>(items: T[], opts: SourceOptions): T[] {
   const suffix = opts.stripTitleSuffix?.toLowerCase();
+  const pattern = opts.stripTitlePattern ? compile(opts.stripTitlePattern) : null;
   for (const it of items) {
     if (suffix && it.title.toLowerCase().endsWith(suffix)) it.title = it.title.slice(0, -suffix.length).trim();
+    if (pattern) {
+      const cleaned = it.title.replace(pattern, '').trim();
+      if (cleaned.length >= 10) it.title = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+    }
     if (opts.noSummary) it.summary = null;
   }
   return items;

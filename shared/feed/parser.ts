@@ -12,6 +12,7 @@ export interface FeedItem {
 }
 
 const SUMMARY_MAX = 400;
+const TITLE_FROM_TEXT_MAX = 160;
 
 const NAMED: Record<string, string> = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
@@ -222,12 +223,17 @@ export function parseFeed(xml: string): FeedItem[] {
   for (const b of raw) {
     const url = pickLink(b, atom);
     const titleRaw = tagContent(b, 'title');
-    const title = titleRaw ? toText(titleRaw) : '';
-    if (!url || !title) continue;
+    let title = titleRaw ? toText(titleRaw) : '';
 
-    const sumRaw = firstContent(b, ['description', 'summary', 'content:encoded', 'content']);
+    const sumRaw = firstContent(b, ['description', 'summary', 'content:encoded', 'content', 'media:description']);
     const summaryText = sumRaw ? toText(sumRaw) : '';
-    const summary = summaryText && summaryText !== title ? truncate(summaryText, SUMMARY_MAX) : null;
+    // Posts de réseaux sociaux (Bluesky, Mastodon) : pas de titre, le début du texte en tient lieu
+    if (!title && summaryText) title = truncate(summaryText, TITLE_FROM_TEXT_MAX);
+    if (!url || !title) continue;
+    const summary =
+      summaryText && summaryText !== title && !(title.endsWith('…') && summaryText.length <= TITLE_FROM_TEXT_MAX + 40)
+        ? truncate(summaryText, SUMMARY_MAX)
+        : null;
 
     const authorRaw = firstContent(b, ['dc:creator', 'author']);
     let author = authorRaw ? toText(authorRaw) : null;

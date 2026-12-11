@@ -61,6 +61,33 @@ test('Google News : suffixe retiré et résumé ignoré', () => {
   assert.deepEqual(items[0], { title: 'Les taux remontent', summary: null });
 });
 
+test('Post de réseau social sans titre (Bluesky) : le texte devient le titre', () => {
+  const xml = `<rss><channel><item>
+    <link>https://bsky.app/profile/x/post/1</link>
+    <description>❗️ [ 🌍 MONDE | 🔐 CYBERSÉCURITÉ ] 🔸 Des failles de sécurité découvertes dans six pays.</description>
+    <pubDate>Thu, 11 Dec 2026 10:21:00 +0000</pubDate>
+  </item></channel></rss>`;
+  const items = parseFeed(xml);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].summary, null); // texte court : déjà entièrement dans le titre
+  adaptItems(items, { stripTitlePattern: '^[^\\p{L}\\p{N}«"(]*\\[[^\\]]{0,80}\\][^\\p{L}\\p{N}«"(]*' });
+  assert.equal(items[0].title, 'Des failles de sécurité découvertes dans six pays.');
+});
+
+test('Vidéo YouTube : description media:description et miniature', () => {
+  const xml = `<feed><entry>
+    <title>Interview en direct</title>
+    <link rel="alternate" href="https://www.youtube.com/watch?v=abc"/>
+    <published>2026-12-10T21:30:00+00:00</published>
+    <media:group><media:thumbnail url="https://i1.ytimg.com/vi/abc/hqdefault.jpg" width="480"/>
+    <media:description>Invité : économiste.</media:description></media:group>
+  </entry></feed>`;
+  const [it] = parseFeed(xml);
+  assert.equal(it.url, 'https://www.youtube.com/watch?v=abc');
+  assert.equal(it.summary, 'Invité : économiste.');
+  assert.equal(it.image, 'https://i1.ytimg.com/vi/abc/hqdefault.jpg');
+});
+
 test('Dates avec fuseau abrégé et entités numériques', () => {
   assert.equal(parseDate('Thu, 11 Dec 2026 09:00:00 CEST'), Date.parse('2026-12-11T07:00:00Z'));
   assert.equal(parseDate('pas une date'), null);

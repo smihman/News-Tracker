@@ -231,6 +231,31 @@
       "acces": "partiel"
     },
     {
+      "id": "littlethinktank",
+      "name": "Little Think Tank",
+      "site": "https://bsky.app/profile/littlethinktank.fr",
+      "feed": "https://bsky.app/profile/littlethinktank.fr/rss",
+      "_note": "Pas d'articles sur littlethinktank.fr (page de liens) : on suit son compte Bluesky, qui exclut les suites de fil.",
+      "stripTitlePattern": "^[^\\p{L}\\p{N}«\"(]*\\[[^\\]]{0,80}\\][^\\p{L}\\p{N}«\"(]*",
+      "group": "independant",
+      "positionnement": "Fil d'info indépendant (réseaux sociaux)",
+      "specialite": "Brèves d'actualité France et monde, au fil de l'eau",
+      "spectre": null,
+      "acces": "gratuit"
+    },
+    {
+      "id": "thinkerview",
+      "name": "Thinkerview",
+      "site": "https://www.thinkerview.com",
+      "feed": "https://www.youtube.com/feeds/videos.xml?channel_id=UCQgWpmt02UtJkyO32HGUASQ",
+      "_note": "Flux de la chaîne YouTube (15 dernières vidéos, 38 Ko) plutôt que le flux du site (521 émissions, 450 Ko).",
+      "group": "independant",
+      "positionnement": "Interviews vidéo indépendantes",
+      "specialite": "Entretiens longs : géopolitique, économie, sciences, société",
+      "spectre": null,
+      "acces": "gratuit"
+    },
+    {
       "id": "bfmeco",
       "name": "BFM Économie",
       "site": "https://www.bfmtv.com/economie/",
