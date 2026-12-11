@@ -45,7 +45,7 @@ export function BriefCard({ now }: { now: number }) {
           <Pressable
             onPress={() => {
               tap();
-              router.navigate('/');
+              router.navigate('/essentiel');
             }}
             style={styles.more}
             hitSlop={6}

@@ -15,11 +15,11 @@ app/                  application Expo / React Native (Android)
 
 | Onglet | Contenu |
 |---|---|
-| **L'essentiel** | Digest IA à 7 h, 12 h et 18 h : sujets du moment, résumé neutre, « regards croisés » et barre gauche ↔ droite des médias qui couvrent chaque sujet |
-| **Fil** | Encart « En bref » (dernier digest), tous les articles, filtres par bord et par média, recherche sur 90 jours |
-| **Finance** | **Mes actions** (analyse IA par ticker + alertes si actu importante), analyse IA des marchés, taux BCE, fil des sources économiques |
-| **À lire** | Articles gardés (balayer vers la droite), disponibles hors ligne |
-| **Réglages** | Médias suivis, notifications du digest, affichage, serveur, mises à jour |
+| **Aujourd'hui** | Toute l'actualité du jour heure par heure (presse générale + indépendants), classée par thème avec une synthèse IA par thème ; infos de l'heure en cours en direct ; repart à zéro à minuit (bouton « Hier ») |
+| **L'essentiel** | Sélecteur Matin / Midi / Soir : résumé global de la période puis les « must see » (regards croisés, barre gauche ↔ droite) |
+| **Fil** | Encart « En bref », tous les articles, filtres par bord et par média, recherche sur 90 jours |
+| **Finance** | Mes actions (analyse IA par ticker + alertes), analyse IA des marchés, taux BCE, fil des sources économiques |
+| **Réglages** | Médias suivis, mes actions, notifications, affichage, serveur, mises à jour |
 
 Chaque push sur `main` qui touche `app/` ou `shared/` compile un APK et le publie dans les
 [Releases](../../releases). L'app détecte elle-même les nouvelles versions (*Réglages → Application*).
@@ -56,6 +56,7 @@ npm run deploy                   # déploiement manuel (sinon : GitHub Actions)
 | `GET /digest?kind=general\|finance[&id=…]` | Dernier digest (ou une édition précise) avec ses articles |
 | `GET /digests?kind=…` | Éditions récentes |
 | `GET /usage?days=7` | Consommation IA (tokens, coût estimé) |
+| `GET /hourly[?day=hier]` | Rapports heure par heure du jour (ou de la veille) + infos en cours |
 | `GET /tickers/brief?t=NVDA:Nvidia,AAPL:Apple` | Analyse IA des actions suivies (cache 2 h, 24 analyses IA/jour max) |
 | `POST /admin/refresh[?source=id]` · `POST /admin/digest?kind=…` | Actions manuelles (`Authorization: Bearer <ADMIN_TOKEN>`) |
 

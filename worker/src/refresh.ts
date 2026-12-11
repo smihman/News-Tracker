@@ -1,5 +1,6 @@
 import { adaptItems, articleId, fetchFeed, fetchOgImage, FeedError } from '../../shared/feed/feed.ts';
 import { dueEdition, runDigests, type DigestEnv } from './digest.ts';
+import { runHourly } from './hourly.ts';
 import { SOURCES, type Source } from './sources.ts';
 
 export interface Env extends DigestEnv {
@@ -120,6 +121,14 @@ export async function runScheduled(env: Env, now: number): Promise<RefreshOutcom
   const outcomes = await Promise.all(due.map(({ s, row }) => refreshSource(env, s, now, row)));
 
   await enrichImages(env, now, num(env.IMAGE_ENRICH_LIMIT, 6));
+
+  // Onglet « Aujourd'hui » : analyse d'une heure terminée (au plus une par passage)
+  try {
+    const line = await runHourly(env, now);
+    if (line) console.log('[heure] ' + line);
+  } catch (e) {
+    console.warn('[heure] ERREUR ' + (e instanceof Error ? e.message : e));
+  }
 
   // Purge quotidienne (vers 3 h UTC)
   const d = new Date(now);

@@ -32,7 +32,6 @@ export default function FeedScreen() {
   const [search, setSearch] = useState('');
   const debounced = useDebounced(search, 250);
   const disabled = useSettings((s) => s.disabledSources);
-  const hideRead = useSettings((s) => s.hideRead);
   const cardStyle = useSettings((s) => s.cardStyle);
   const enabled = useMemo(() => SOURCES.filter((s) => !disabled.includes(s.id)).map((s) => s.id), [disabled]);
   const sources = useMemo(() => sourcesForFilter(filter, enabled), [filter, enabled]);
@@ -42,7 +41,7 @@ export default function FeedScreen() {
     if (filter.startsWith('source:') && !enabled.includes(filter.slice(7))) setFilter('tout');
   }, [enabled, filter]);
 
-  const { items, initialLoading, loadingMore, end, reload, loadMore } = useArticles(sources, debounced, hideRead);
+  const { items, initialLoading, loadingMore, end, reload, loadMore } = useArticles(sources, debounced, false);
 
   // --- Synchronisation
   const syncing = useStore(syncStore, (s) => s.syncing);
@@ -124,7 +123,6 @@ export default function FeedScreen() {
       return (
         <EmptyState icon="wifi-off" title="Pas de connexion" message={lastError} action={{ label: 'Réessayer', onPress: onRefresh }} />
       );
-    if (hideRead) return <EmptyState icon="check-all" title="Vous êtes à jour" message="Tous les articles de ce fil sont lus." />;
     return <EmptyState icon="newspaper-variant-outline" title="Rien pour l'instant" action={{ label: 'Actualiser', onPress: onRefresh }} />;
   })();
 

@@ -20,6 +20,7 @@ on:
 permissions:
   contents: read
   issues: write
+  actions: read
 
 jobs:
   smoke:
@@ -35,16 +36,32 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Après un build : l'APK x86_64 de test produit par ce build (exécutable par l'émulateur, jusqu'au JavaScript)
+      - name: APK de test x86_64 du build
+        if: github.event_name == 'workflow_run'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: kiosque-x86_64-test
+          path: apk-x86
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
       - name: Télécharger les APK
         run: |
           TAGS="${{ inputs.tags }}"
           LATEST=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)
-          # Après un build : la nouvelle version seule ; sur modification du workflow : témoin v1.0.6 + dernière
+          if [ -z "$TAGS" ] && [ -f apk-x86/test-x86_64.apk ]; then
+            TAGS="$LATEST-x86_64"
+            mkdir -p "apk/$TAGS" && cp apk-x86/test-x86_64.apk "apk/$TAGS/"
+          fi
+          # Sinon : APK des Releases (arm64 : l'émulateur s'arrête au chargement natif, test partiel)
           if [ -z "$TAGS" ]; then
             if [ "$GITHUB_EVENT_NAME" = "push" ]; then TAGS="v1.0.6 $LATEST"; else TAGS="$LATEST"; fi
           fi
           echo "TAGS=$TAGS" >> "$GITHUB_ENV"
           for t in $TAGS; do
+            if [ -d "apk/$t" ]; then continue; fi
             mkdir -p "apk/$t"
             gh release download "$t" -R "$GITHUB_REPOSITORY" -p '*.apk' -D "apk/$t"
           done

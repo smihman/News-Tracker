@@ -121,3 +121,26 @@ jobs:
           body: |
             APK Android (arm64) — à ouvrir depuis le téléphone pour installer ou mettre à jour Kiosque.
             Commit : ${{ github.sha }}
+
+      # APK x86_64 réservé au test de démarrage sur émulateur (jamais publié dans la Release) :
+      # l'émulateur de GitHub ne sait pas exécuter les bibliothèques ARM de l'APK du téléphone.
+      - name: APK de test x86_64 (émulateur)
+        continue-on-error: true
+        working-directory: app/android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease --no-daemon \
+            -PreactNativeArchitectures=x86_64 \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.p12" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias=kiosque \
+            -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+          cp app/build/outputs/apk/release/app-release.apk ../test-x86_64.apk
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: kiosque-x86_64-test
+          path: app/test-x86_64.apk
+          retention-days: 7

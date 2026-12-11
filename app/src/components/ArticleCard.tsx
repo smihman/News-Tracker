@@ -3,7 +3,6 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Article } from '../lib/db';
-import { useIsRead, useIsSaved } from '../lib/library';
 import { SOURCES_BY_ID, sourceColor } from '../lib/sources';
 import { relativeTime } from '../lib/time';
 import { useTheme } from '../theme';
@@ -22,8 +21,7 @@ interface Props {
 
 export const ArticleCard = memo(function ArticleCard({ article, variant, now, onPress, onLongPress, onSourcePress }: Props) {
   const t = useTheme();
-  const read = useIsRead(article.url);
-  const saved = useIsSaved(article.url);
+  const read = false;
   const src = SOURCES_BY_ID[article.source];
 
   const meta = (
@@ -46,7 +44,6 @@ export const ArticleCard = memo(function ArticleCard({ article, variant, now, on
       </Text>
       <View style={styles.flex} />
       {src?.acces === 'payant' && <MaterialCommunityIcons name="lock-outline" size={14} color={t.textFaint} style={styles.icon} />}
-      {saved && <MaterialCommunityIcons name="bookmark" size={15} color={t.accent} style={styles.icon} />}
     </View>
   );
 

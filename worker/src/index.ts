@@ -2,6 +2,7 @@ import { geminiBudget } from './ai.ts';
 import { currentEdition, generateDigest, listDigests, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
 import { refreshNow, runScheduled, type Env } from './refresh.ts';
 import { parseTickers, tickerBrief } from './tickers.ts';
+import { generateHour, parisDay, previousDay, readHourly } from './hourly.ts';
 import { SOURCES, SOURCES_BY_ID } from './sources.ts';
 
 const CORS: Record<string, string> = {
@@ -133,7 +134,7 @@ export default {
 
     try {
       if (req.method === 'GET' && url.pathname === '/') {
-        return json({ name: 'news-worker', endpoints: ['/sources', '/articles', '/digest?kind=general|finance', '/digests', '/usage?days=7', '/tickers/brief?t=NVDA:Nvidia'] });
+        return json({ name: 'news-worker', endpoints: ['/sources', '/articles', '/digest?kind=general|finance', '/digests', '/usage?days=7', '/tickers/brief?t=NVDA:Nvidia', '/hourly?day=hier'] });
       }
       if (req.method === 'GET' && url.pathname === '/sources') return await listSources(env);
       if (req.method === 'GET' && url.pathname === '/articles') return await listArticles(env, url);
@@ -142,6 +143,21 @@ export default {
       if (req.method === 'GET' && url.pathname === '/digest') {
         const d = await readDigest(env, kind, url.searchParams.get('id'));
         return d ? json(d, 200, { 'Cache-Control': 'public, max-age=120' }) : json({ error: 'aucun digest' }, 404);
+      }
+      // Onglet « Aujourd'hui » : ?day=AAAA-MM-JJ (défaut : aujourd'hui, heure de Paris) ou ?day=hier
+      if (req.method === 'GET' && url.pathname === '/hourly') {
+        const now = Date.now();
+        const p = url.searchParams.get('day');
+        const day = p === 'hier' ? previousDay(parisDay(now)) : p && /^\d{4}-\d{2}-\d{2}$/.test(p) ? p : parisDay(now);
+        return json(await readHourly(env, day, now), 200, { 'Cache-Control': 'public, max-age=60' });
+      }
+      if (req.method === 'POST' && url.pathname === '/admin/hour') {
+        if (!env.ADMIN_TOKEN || req.headers.get('Authorization') !== `Bearer ${env.ADMIN_TOKEN}`) return json({ error: 'unauthorized' }, 401);
+        const now = Date.now();
+        const day = url.searchParams.get('day') ?? parisDay(now);
+        const hour = Number(url.searchParams.get('hour'));
+        if (!Number.isInteger(hour) || hour < 0 || hour > 23) return json({ error: 'hour 0..23' }, 400);
+        return json(await generateHour(env, day, hour, now));
       }
       if (req.method === 'GET' && url.pathname === '/usage') {
         const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 7, 1), 90);

@@ -5,7 +5,6 @@ import { ActivityIndicator, LayoutAnimation, Pressable, StyleSheet, Text, View }
 
 import { openArticle, tap } from '../lib/actions';
 import type { Article } from '../lib/db';
-import { useIsRead } from '../lib/library';
 import { IMPORTANCE_LABEL, IMPORTANCE_ORDER, type Importance, type TickerArticle, type TickerBrief, type TickerItem } from '../lib/tickers';
 import { relativeTime } from '../lib/time';
 import { useTheme, type Theme } from '../theme';
@@ -34,7 +33,7 @@ function importanceColors(i: Importance, t: Theme): { bg: string; fg: string } {
 
 function Line({ a, now }: { a: TickerArticle; now: number }) {
   const t = useTheme();
-  const read = useIsRead(a.url);
+  const read = false;
   return (
     <Pressable onPress={() => void openArticle(toArticle(a), t.surface)} android_ripple={{ color: t.border }} style={styles.line}>
       <View style={styles.flex}>

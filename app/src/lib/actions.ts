@@ -3,12 +3,10 @@ import * as WebBrowser from 'expo-web-browser';
 import { Alert, Linking, Share } from 'react-native';
 
 import type { Article } from './db';
-import { setRead } from './library';
 import { settingsStore, updateSettings } from './settings';
 import { SOURCES_BY_ID } from './sources';
 
 export async function openArticle(a: Article, toolbarColor: string) {
-  setRead(a.url, true);
   try {
     await WebBrowser.openBrowserAsync(a.url, {
       toolbarColor,

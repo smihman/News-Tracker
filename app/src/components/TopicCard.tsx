@@ -4,7 +4,6 @@ import { LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native
 
 import { articleMenu, openArticle, tap } from '../lib/actions';
 import { toArticle, type DigestArticle, type DigestTopic } from '../lib/digest';
-import { useIsRead } from '../lib/library';
 import { SOURCES_BY_ID, sourceColor } from '../lib/sources';
 import { relativeTime } from '../lib/time';
 import { useTheme } from '../theme';
@@ -20,7 +19,7 @@ interface Props {
 
 function ArticleLine({ a, now }: { a: DigestArticle; now: number }) {
   const t = useTheme();
-  const read = useIsRead(a.url);
+  const read = false;
   const src = SOURCES_BY_ID[a.source];
   return (
     <Pressable

@@ -32,6 +32,7 @@ async function schedule(): Promise<void> {
       content: {
         title: `Votre digest ${t.label} est prêt`,
         body: "L'essentiel de l'actualité et l'analyse finance, résumés pour vous.",
+        data: { url: '/essentiel' },
       },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: t.hour, minute: t.minute, channelId: CHANNEL },
     });

@@ -43,7 +43,18 @@ export function EditionChips({
 }
 
 /** Contenu d'un digest : bandeau, sujets, brèves / points à surveiller, mention IA. */
-export function DigestBody({ payload, now, label }: { payload: DigestPayload; now: number; label: string }) {
+export function DigestBody({
+  payload,
+  now,
+  label,
+  topicsTitle,
+}: {
+  payload: DigestPayload;
+  now: number;
+  label: string;
+  /** intitulé affiché au-dessus des sujets (ex. « Must see ») */
+  topicsTitle?: string;
+}) {
   const t = useTheme();
   const { digest, articles } = payload;
   const finance = digest.kind === 'finance';
@@ -69,6 +80,7 @@ export function DigestBody({ payload, now, label }: { payload: DigestPayload; no
         ) : null}
       </View>
 
+      {topicsTitle ? <Text style={[styles.topicsTitle, { color: t.textMuted }]}>{topicsTitle.toUpperCase()}</Text> : null}
       {digest.topics.map((topic, i) => (
         <TopicCard key={`${digest.id}-${i}`} index={i} topic={topic} articles={articles} showSpectrum={!finance} now={now} />
       ))}
@@ -112,6 +124,7 @@ const styles = StyleSheet.create({
   chips: { paddingHorizontal: 12, gap: 8, paddingBottom: 8 },
   chip: { paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center' },
   chipText: { fontWeight: '600', fontSize: 13.5 },
+  topicsTitle: { fontSize: 13, fontWeight: '700', letterSpacing: 0.8, marginHorizontal: 24, marginTop: 4, marginBottom: 8 },
   hero: { marginHorizontal: 12, marginBottom: 12, borderRadius: 24, padding: 20, gap: 10 },
   heroLabel: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.8 },
   heroTitle: { color: '#FFFFFF', fontWeight: '800', letterSpacing: -0.4 },

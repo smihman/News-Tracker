@@ -1,26 +1,31 @@
+import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { NotificationPrompt, UpdateBanner } from '../../components/Banners';
-import { DigestBody, EditionChips } from '../../components/DigestBody';
+import { HourCard, PendingCard } from '../../components/HourCard';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { EmptyState, Skeleton } from '../../components/States';
-import { useDigest } from '../../lib/digest';
+import { tap } from '../../lib/actions';
+import { useHourly, type HourlyDay, type HourReport } from '../../lib/hourly';
 import { syncIfStale } from '../../lib/sync';
 import { longDate, useNow } from '../../lib/time';
 import { checkForUpdate } from '../../lib/updates';
 import { useTheme } from '../../theme';
 
-/** Accueil : le digest IA de l'actualité (3 éditions par jour). */
-export default function EssentielScreen() {
+type Item = { kind: 'pending' } | { kind: 'hour'; report: HourReport };
+
+/** Aujourd'hui : toute l'actualité de la journée, heure par heure et par thème ; repart à zéro à minuit. */
+export default function TodayScreen() {
   const t = useTheme();
   const now = useNow();
-  const { data, list, select, loading, error, refresh, hasApi } = useDigest('general');
+  const [day, setDay] = useState<HourlyDay>('today');
+  const { data, loading, error, refresh, hasApi } = useHourly(day);
   const [pulling, setPulling] = useState(false);
 
   useEffect(() => {
-    syncIfStale(); // prépare aussi le Fil en arrière-plan
+    syncIfStale(); // prépare aussi le Fil
     void checkForUpdate();
   }, []);
 
@@ -28,55 +33,95 @@ export default function EssentielScreen() {
     if (!loading) setPulling(false);
   }, [loading]);
 
-  const body = (() => {
+  const items: Item[] = [];
+  if (data?.today && data.pending.length) items.push({ kind: 'pending' });
+  for (const r of data?.reports ?? []) items.push({ kind: 'hour', report: r });
+
+  const subtitle = data
+    ? `${day === 'today' ? longDate(now) : 'Hier'} · ${data.total} info${data.total > 1 ? 's' : ''}${day === 'today' ? ' depuis minuit' : ''}`
+    : longDate(now);
+
+  const header = (
+    <View>
+      <ScreenHeader title={day === 'today' ? "Aujourd'hui" : 'Hier'} subtitle={subtitle}>
+        <View style={[styles.switch, { backgroundColor: t.surfaceAlt }]}>
+          {(['today', 'hier'] as HourlyDay[]).map((d) => (
+            <Pressable
+              key={d}
+              onPress={() => {
+                tap();
+                setDay(d);
+              }}
+              style={[styles.switchItem, day === d && { backgroundColor: t.surface, elevation: 2 }]}
+            >
+              <Text style={[styles.switchText, { color: day === d ? t.text : t.textMuted }]}>{d === 'today' ? "Aujourd'hui" : 'Hier'}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </ScreenHeader>
+      <UpdateBanner />
+      {hasApi ? <NotificationPrompt /> : null}
+    </View>
+  );
+
+  const empty = (() => {
     if (!hasApi)
       return (
         <EmptyState
           icon="server-network"
-          title="Le digest a besoin du serveur"
-          message="Renseignez l'adresse du serveur Cloudflare dans les réglages pour recevoir le résumé IA du matin, de midi et du soir."
+          title="Ce suivi a besoin du serveur"
+          message="Renseignez l'adresse du serveur dans les réglages."
           action={{ label: 'Ouvrir les réglages', onPress: () => router.navigate('/settings') }}
         />
       );
-    if (data) return <DigestBody payload={data} now={now} label="L'essentiel" />;
-    if (loading) return <Skeleton />;
-    if (error) return <EmptyState icon="wifi-off" title="Pas de connexion" message={error} action={{ label: 'Réessayer', onPress: refresh }} />;
+    if (loading && !data) return <Skeleton />;
+    if (error && !data) return <EmptyState icon="wifi-off" title="Pas de connexion" message={error} action={{ label: 'Réessayer', onPress: refresh }} />;
     return (
       <EmptyState
-        icon="creation-outline"
-        title="Premier digest en préparation"
-        message="Le résumé est rédigé chaque jour à 7 h, 12 h et 18 h. En attendant, le Fil contient déjà toute l'actualité."
-        action={{ label: 'Voir le Fil', onPress: () => router.navigate('/feed') }}
+        icon="clock-outline"
+        title="La journée commence"
+        message="Les premières infos de la nuit apparaissent ici au fil de l'eau, puis sont classées par thème chaque heure."
       />
     );
   })();
 
   return (
-    <ScrollView
-      style={{ backgroundColor: t.bg }}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl
-          refreshing={pulling}
-          onRefresh={() => {
-            setPulling(true);
-            void refresh();
-          }}
-          colors={[t.accent]}
-          progressBackgroundColor={t.surface}
-        />
-      }
-    >
-      <ScreenHeader title="L'essentiel" subtitle={longDate(now)}>
-        <EditionChips list={list} currentId={data?.digest.id} onSelect={select} now={now} />
-      </ScreenHeader>
-      <UpdateBanner />
-      {hasApi ? <NotificationPrompt /> : null}
-      <View>{body}</View>
-    </ScrollView>
+    <View style={[styles.screen, { backgroundColor: t.bg }]}>
+      <FlashList
+        data={items}
+        keyExtractor={(it) => (it.kind === 'pending' ? 'pending' : `${it.report.day}-${it.report.hour}`)}
+        getItemType={(it) => it.kind}
+        renderItem={({ item }) =>
+          item.kind === 'pending' ? (
+            <PendingCard items={data?.pending ?? []} since={data?.pendingSince ?? null} />
+          ) : (
+            <HourCard report={item.report} articles={data?.articles ?? {}} />
+          )
+        }
+        extraData={data}
+        ListHeaderComponent={header}
+        ListEmptyComponent={empty}
+        contentContainerStyle={styles.list}
+        refreshControl={
+          <RefreshControl
+            refreshing={pulling}
+            onRefresh={() => {
+              setPulling(true);
+              void refresh();
+            }}
+            colors={[t.accent]}
+            progressBackgroundColor={t.surface}
+          />
+        }
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: 24 },
+  screen: { flex: 1 },
+  list: { paddingBottom: 24 },
+  switch: { flexDirection: 'row', borderRadius: 14, padding: 4, marginHorizontal: 12, marginTop: 2 },
+  switchItem: { flex: 1, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  switchText: { fontSize: 14, fontWeight: '700' },
 });

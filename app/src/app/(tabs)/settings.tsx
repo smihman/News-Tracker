@@ -7,7 +7,6 @@ import { UpdateBanner } from '../../components/Banners';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { tap } from '../../lib/actions';
 import { clearArticles, countArticles } from '../../lib/db';
-import { markAllRead } from '../../lib/library';
 import { apiBase, updateSettings, useSettings, type CardStyle, type ThemePref } from '../../lib/settings';
 import { useStore } from '../../lib/store';
 import { syncNow, syncStore, testApi } from '../../lib/sync';
@@ -220,7 +219,7 @@ export default function SettingsScreen() {
             ]}
           />
         </View>
-        <View style={[styles.block, { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: t.border }]}>
+        <View style={styles.block}>
           <Text style={[styles.blockLabel, { color: t.text }]}>Thème</Text>
           <Segmented<ThemePref>
             t={t}
@@ -233,24 +232,6 @@ export default function SettingsScreen() {
             ]}
           />
         </View>
-        <Row
-          t={t}
-          last
-          icon="eye-off-outline"
-          label="Masquer les articles lus"
-          hint="Le fil ne montre que ce que vous n'avez pas encore ouvert"
-          right={
-            <Switch
-              value={s.hideRead}
-              onValueChange={(v) => {
-                tap();
-                updateSettings({ hideRead: v });
-              }}
-              trackColor={{ true: t.accent, false: t.surfaceAlt }}
-              thumbColor={s.hideRead ? t.onAccent : t.textFaint}
-            />
-          }
-        />
       </Section>
 
       <Section title="Actualisation" t={t}>
@@ -293,21 +274,12 @@ export default function SettingsScreen() {
       <Section title="Données" t={t}>
         <Row
           t={t}
-          icon="check-all"
-          label="Tout marquer comme lu"
-          onPress={() => {
-            tap();
-            void markAllRead();
-          }}
-        />
-        <Row
-          t={t}
           last
           icon="delete-outline"
           label="Vider le cache"
           hint={cached !== null ? `${cached} articles enregistrés sur le téléphone` : undefined}
           onPress={() =>
-            Alert.alert('Vider le cache ?', 'Les articles seront rechargés. Vos articles « À lire » sont conservés.', [
+            Alert.alert('Vider le cache ?', 'Les articles enregistrés sur le téléphone seront rechargés depuis le serveur.', [
               { text: 'Annuler', style: 'cancel' },
               {
                 text: 'Vider',

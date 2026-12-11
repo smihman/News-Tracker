@@ -5,7 +5,6 @@ import type { ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tap } from '../../lib/actions';
-import { useSavedCount } from '../../lib/library';
 import { useTheme } from '../../theme';
 
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -16,9 +15,9 @@ const icon =
     <MaterialCommunityIcons name={focused ? on : off} size={25} color={color as string} />
   );
 
+/** Onglets : Aujourd'hui (principal) · L'essentiel · Fil · Finance · Réglages. */
 export default function TabsLayout() {
   const t = useTheme();
-  const saved = useSavedCount();
   // Barre de navigation Android (boutons ou geste) : on réserve explicitement sa hauteur
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 8);
@@ -42,18 +41,10 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: t.bg },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "L'essentiel", tabBarIcon: icon('creation', 'creation-outline') }} />
+      <Tabs.Screen name="index" options={{ title: "Aujourd'hui", tabBarIcon: icon('clock-time-four', 'clock-time-four-outline') }} />
+      <Tabs.Screen name="essentiel" options={{ title: "L'essentiel", tabBarIcon: icon('creation', 'creation-outline') }} />
       <Tabs.Screen name="feed" options={{ title: 'Fil', tabBarIcon: icon('newspaper-variant', 'newspaper-variant-outline') }} />
       <Tabs.Screen name="finance" options={{ title: 'Finance', tabBarIcon: icon('chart-line', 'chart-line-variant') }} />
-      <Tabs.Screen
-        name="saved"
-        options={{
-          title: 'À lire',
-          tabBarIcon: icon('bookmark', 'bookmark-outline'),
-          tabBarBadge: saved > 0 ? saved : undefined,
-          tabBarBadgeStyle: { backgroundColor: t.accent, color: t.onAccent, fontSize: 11 },
-        }}
-      />
       <Tabs.Screen name="settings" options={{ title: 'Réglages', tabBarIcon: icon('cog', 'cog-outline') }} />
     </Tabs>
   );

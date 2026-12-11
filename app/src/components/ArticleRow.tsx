@@ -1,11 +1,10 @@
 import { memo, useCallback } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { articleMenu, openArticle } from '../lib/actions';
 import type { Article } from '../lib/db';
-import { toggleRead, toggleSaved, useIsRead, useIsSaved } from '../lib/library';
 import { useTheme } from '../theme';
 import { ArticleCard, type CardVariant } from './ArticleCard';
-import { SwipeableRow } from './SwipeableRow';
 
 interface Props {
   article: Article;
@@ -14,38 +13,17 @@ interface Props {
   onSourcePress?: (sourceId: string) => void;
 }
 
-/** Carte + gestes : → garder « À lire », ← marquer lu / non lu, appui long = menu. */
+/** Une carte d'article dans une liste : toucher = lire, appui long = menu (partager, masquer le média). */
 export const ArticleRow = memo(function ArticleRow({ article, variant, now, onSourcePress }: Props) {
   const t = useTheme();
-  const read = useIsRead(article.url);
-  const saved = useIsSaved(article.url);
   const onPress = useCallback((a: Article) => void openArticle(a, t.surface), [t.surface]);
-
   return (
-    <SwipeableRow
-      right={{
-        label: saved ? 'Retirer' : 'À lire',
-        icon: saved ? 'bookmark-remove-outline' : 'bookmark-plus-outline',
-        color: t.accent,
-        textColor: t.onAccent,
-        onTrigger: () => toggleSaved(article),
-      }}
-      left={{
-        label: read ? 'Non lu' : 'Lu',
-        icon: read ? 'email-mark-as-unread' : 'check',
-        color: t.success,
-        textColor: t.dark ? '#0B2A1C' : '#FFFFFF',
-        onTrigger: () => toggleRead(article.url),
-      }}
-    >
-      <ArticleCard
-        article={article}
-        variant={variant}
-        now={now}
-        onPress={onPress}
-        onLongPress={articleMenu}
-        onSourcePress={onSourcePress}
-      />
-    </SwipeableRow>
+    <View style={styles.row}>
+      <ArticleCard article={article} variant={variant} now={now} onPress={onPress} onLongPress={articleMenu} onSourcePress={onSourcePress} />
+    </View>
   );
+});
+
+const styles = StyleSheet.create({
+  row: { marginBottom: 10 },
 });
