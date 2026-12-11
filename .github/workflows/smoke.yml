@@ -38,7 +38,11 @@ jobs:
       - name: Télécharger les APK
         run: |
           TAGS="${{ inputs.tags }}"
-          if [ -z "$TAGS" ]; then TAGS=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName); fi
+          LATEST=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          # Après un build : la nouvelle version seule ; sur modification du workflow : témoin v1.0.6 + dernière
+          if [ -z "$TAGS" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "push" ]; then TAGS="v1.0.6 $LATEST"; else TAGS="$LATEST"; fi
+          fi
           echo "TAGS=$TAGS" >> "$GITHUB_ENV"
           for t in $TAGS; do
             mkdir -p "apk/$t"
@@ -59,9 +63,15 @@ jobs:
             adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
             sleep 60
             if adb shell pidof $PKG > /dev/null; then echo "**OK : processus vivant après 60 s**" >> report.md; else echo "**ÉCHEC : processus mort (plantage)**" >> report.md; fi
+            echo "### Plantages (logcat -b crash)" >> report.md
             echo '```' >> report.md
-            adb logcat -d -v brief | grep -E "AndroidRuntime|FATAL|ReactNativeJS|unknown:React|Expo|kiosque|Exception|Error:|SoLoader" | grep -v "GoogleApiManager\|Finsky\|gms\.\|AiAi\|Telephony\|Conscrypt" | head -120 >> report.md
+            adb logcat -d -b crash -v brief | head -80 >> report.md
             echo '```' >> report.md
+            echo "### App (React Native, chargement natif)" >> report.md
+            echo '```' >> report.md
+            adb logcat -d -v brief -s ReactNativeJS:V ReactNative:V unknown:ReactNative:V SoLoader:W AndroidRuntime:E ExpoModulesCore:V | grep -v "^-----" | head -60 >> report.md
+            echo '```' >> report.md
+            adb logcat -b crash -c || true
           done
           EOF
           chmod +x smoke.sh
