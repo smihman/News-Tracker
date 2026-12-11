@@ -99,7 +99,9 @@ export function PendingCard({ items, since }: { items: HourArticle[]; since: num
         <Text style={[styles.hour, { color: t.accent }]}>{from !== null ? `Depuis ${from} h · en direct` : 'En direct'}</Text>
         <Text style={[styles.count, { color: t.textFaint }]}>{items.length}</Text>
       </View>
-      <Text style={[styles.pendingHint, { color: t.textMuted }]}>Classement par thème 20 min après la fin de chaque heure.</Text>
+      <Text style={[styles.pendingHint, { color: t.textMuted }]}>
+        {from !== null ? `Classement par thème de ${from} h → ${(from + 1) % 24} h vers ${(from + 1) % 24} h 20.` : 'Classement par thème 20 min après la fin de chaque heure.'}
+      </Text>
       {shown.map((a) => (
         <Line key={a.id} a={a} />
       ))}

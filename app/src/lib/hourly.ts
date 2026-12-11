@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type { Article } from './db';
+import { errorMessage, getJson } from './http';
 import { apiBase, useSettings } from './settings';
 
 export interface HourArticle {
@@ -82,18 +83,13 @@ export function useHourly(which: HourlyDay) {
     busy.current = true;
     setLoading(true);
     setError(null);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 20000);
     try {
-      const res = await fetch(`${api}/hourly${which === 'hier' ? '?day=hier' : ''}`, { signal: ctrl.signal });
-      if (!res.ok) throw new Error(`Serveur : erreur HTTP ${res.status}`);
-      const payload = (await res.json()) as HourlyPayload;
+      const payload = await getJson<HourlyPayload>(`${api}/hourly${which === 'hier' ? '?day=hier' : ''}`, 20000);
       setData(payload);
       Storage.setItemSync(cacheKey(which), JSON.stringify(payload));
     } catch (e) {
-      setError(ctrl.signal.aborted ? 'Serveur injoignable (délai dépassé)' : e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
-      clearTimeout(timer);
       busy.current = false;
       setLoading(false);
     }
@@ -103,7 +99,8 @@ export function useHourly(which: HourlyDay) {
     setData(readCache(which));
     void refresh();
     const sub = AppState.addEventListener('change', (s) => s === 'active' && void refresh());
-    const id = setInterval(() => void refresh(), 5 * 60_000);
+    // Toutes les 5 min, seulement quand l'app est à l'écran (la veille ne change plus : pas de rafraîchissement)
+    const id = setInterval(() => which === 'today' && AppState.currentState === 'active' && void refresh(), 5 * 60_000);
     return () => {
       sub.remove();
       clearInterval(id);

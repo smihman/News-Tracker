@@ -41,8 +41,8 @@ db.execSync(`
     added_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_articles_pub ON articles (published_at DESC, url DESC);
-  CREATE TABLE IF NOT EXISTS read (url TEXT PRIMARY KEY NOT NULL, at INTEGER NOT NULL);
-  CREATE TABLE IF NOT EXISTS saved (url TEXT PRIMARY KEY NOT NULL, at INTEGER NOT NULL, article TEXT NOT NULL);
+  DROP TABLE IF EXISTS read;
+  DROP TABLE IF EXISTS saved;
 `);
 
 const toArticle = (r: Row): Article => ({
@@ -61,19 +61,24 @@ export async function upsertArticles(list: Article[]): Promise<number> {
   if (!list.length) return 0;
   const now = Date.now();
   const before = (await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM articles'))?.n ?? 0;
-  await db.withTransactionAsync(async () => {
-    for (const a of list) {
-      await db.runAsync(
-        `INSERT INTO articles (url, id, source, title, summary, image, author, published_at, added_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(url) DO UPDATE SET
-           id = excluded.id,
-           image = COALESCE(articles.image, excluded.image),
-           summary = COALESCE(articles.summary, excluded.summary)`,
-        [a.url, a.id, a.source, a.title, a.summary, a.image, a.author, a.publishedAt, now],
-      );
-    }
-  });
+  // Requête préparée une seule fois pour tout le lot (plusieurs centaines d'articles par synchro)
+  const stmt = await db.prepareAsync(
+    `INSERT INTO articles (url, id, source, title, summary, image, author, published_at, added_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(url) DO UPDATE SET
+       id = excluded.id,
+       image = COALESCE(articles.image, excluded.image),
+       summary = COALESCE(articles.summary, excluded.summary)`,
+  );
+  try {
+    await db.withTransactionAsync(async () => {
+      for (const a of list) {
+        await stmt.executeAsync([a.url, a.id, a.source, a.title, a.summary, a.image, a.author, a.publishedAt, now]);
+      }
+    });
+  } finally {
+    await stmt.finalizeAsync();
+  }
   const after = (await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM articles'))?.n ?? 0;
   return after - before;
 }
@@ -81,7 +86,6 @@ export async function upsertArticles(list: Article[]): Promise<number> {
 export interface Query {
   sources: string[];
   search?: string;
-  hideRead?: boolean;
   after?: Article; // pagination : articles plus anciens que celui-ci
   limit: number;
 }
@@ -99,7 +103,6 @@ export async function queryArticles(q: Query): Promise<Article[]> {
     const like = `%${q.search.trim()}%`;
     params.push(like, like);
   }
-  if (q.hideRead) where.push('url NOT IN (SELECT url FROM read)');
   const rows = await db.getAllAsync<Row>(
     `SELECT url, id, source, title, summary, image, author, published_at FROM articles
      WHERE ${where.join(' AND ')} ORDER BY published_at DESC, url DESC LIMIT ?`,
@@ -117,7 +120,6 @@ export async function pruneArticles(): Promise<void> {
     `DELETE FROM articles WHERE url NOT IN (SELECT url FROM articles ORDER BY published_at DESC LIMIT ?)`,
     [MAX_CACHED],
   );
-  await db.runAsync('DELETE FROM read WHERE at < ?', [Date.now() - 120 * 24 * 3600_000]);
 }
 
 export async function clearArticles(): Promise<void> {

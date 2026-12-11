@@ -4,6 +4,8 @@
 //   GEMINI_BUDGET_EUR (dépense estimée et enregistrée dans D1, coupure à 90 % du plafond).
 // Chaque appel renvoie et enregistre sa consommation de tokens.
 
+import { parisDay } from './util.ts';
+
 export interface AiEnv {
   AI: Ai;
   AI_MODEL?: string;
@@ -61,12 +63,8 @@ const num = (v: string | undefined, def: number) => {
 };
 
 function periods(now = Date.now()): { month: string; day: string } {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' })
-      .formatToParts(new Date(now))
-      .map((x) => [x.type, x.value]),
-  );
-  return { month: `${p.year}-${p.month}`, day: `${p.year}-${p.month}-${p.day}` };
+  const day = parisDay(now);
+  return { month: day.slice(0, 7), day };
 }
 
 export interface GeminiBudget {

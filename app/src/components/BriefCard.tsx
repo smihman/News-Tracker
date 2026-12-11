@@ -10,7 +10,7 @@ import { useTheme } from '../theme';
 /** Encart « En bref » en haut du Fil : titre du dernier digest + sujets, repliable. */
 export function BriefCard({ now }: { now: number }) {
   const t = useTheme();
-  const { data } = useDigest('general');
+  const { latest: data } = useDigest('general');
   const collapsed = useSettings((s) => s.briefCollapsed);
   if (!data) return null;
   const { digest } = data;

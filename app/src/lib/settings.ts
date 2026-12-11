@@ -13,7 +13,6 @@ export interface Settings {
   cardStyle: CardStyle;
   textScale: number;
   theme: ThemePref;
-  hideRead: boolean;
   /** notifications « digest prêt » matin / midi / soir */
   digestNotifications: boolean;
   /** l'utilisateur a déjà répondu à la proposition d'activer les notifications */
@@ -38,7 +37,6 @@ const DEFAULTS: Settings = {
   cardStyle: 'mixte',
   textScale: 1,
   theme: 'auto',
-  hideRead: false,
   digestNotifications: false,
   notificationsAsked: false,
   tickers: [],

@@ -4,6 +4,7 @@ import Storage from 'expo-sqlite/kv-store';
 
 import { adaptItems, fetchFeed } from '../../../shared/feed/feed.ts';
 import { pruneArticles, upsertArticles, type Article } from './db';
+import { getJson } from './http';
 import { apiBase, enabledSourceIds, settingsStore } from './settings';
 import { SOURCES, SOURCES_BY_ID } from './sources';
 import { createStore } from './store';
@@ -98,21 +99,6 @@ interface ApiArticle {
   image: string | null;
   author: string | null;
   publishedAt: number;
-}
-
-async function getJson<T>(url: string, timeoutMs = 15000): Promise<T> {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
-    if (!res.ok) throw new Error(`Serveur : erreur HTTP ${res.status}`);
-    return (await res.json()) as T;
-  } catch (e) {
-    if (ctrl.signal.aborted) throw new Error('Serveur injoignable (délai dépassé)');
-    throw e instanceof Error && e.message.startsWith('Serveur') ? e : new Error('Serveur injoignable');
-  } finally {
-    clearTimeout(t);
-  }
 }
 
 const fromApi = (a: ApiArticle): Article => ({

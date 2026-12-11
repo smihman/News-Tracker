@@ -25,7 +25,7 @@ export default function FinanceScreen() {
   const tickers = useTickerBrief();
   const disabled = useSettings((s) => s.disabledSources);
   const sources = useMemo(() => FINANCE_SOURCE_IDS.filter((id) => !disabled.includes(id)), [disabled]);
-  const { items, initialLoading, loadingMore, end, reload, loadMore } = useArticles(sources, '', false);
+  const { items, initialLoading, loadingMore, end, reload, loadMore } = useArticles(sources, '');
   const syncId = useStore(syncStore, (s) => s.syncId);
   const [pulling, setPulling] = useState(false);
 

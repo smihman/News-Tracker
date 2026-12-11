@@ -1,6 +1,7 @@
 // Digests IA : « L'essentiel » (actualité générale) et « Finance », 3 éditions par jour.
 import { generate, parseJsonLoose, type AiEnv, type AiUsage } from './ai.ts';
 import { FINANCE_IDS, GENERAL_IDS, SOURCES_BY_ID, spectreLabel } from './sources.ts';
+import { clip, normText, parisDay, parisHHMM } from './util.ts';
 
 export type DigestKind = 'general' | 'finance';
 export type Edition = 'matin' | 'midi' | 'soir';
@@ -77,20 +78,7 @@ const SCHEMA_FINANCE = {
 // ---------- Heure de Paris ----------
 
 export function parisParts(ms: number): { date: string; hhmm: string } {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Europe/Paris',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    })
-      .formatToParts(new Date(ms))
-      .map((p) => [p.type, p.value]),
-  );
-  return { date: `${parts.year}-${parts.month}-${parts.day}`, hhmm: `${parts.hour}:${parts.minute}` };
+  return { date: parisDay(ms), hhmm: parisHHMM(ms) };
 }
 
 const toMin = (hhmm: string) => {
@@ -148,7 +136,6 @@ async function pickArticles(env: DigestEnv, ids: string[], since: number, perSou
   return out;
 }
 
-const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '…');
 
 async function fetchFx(): Promise<Fx | null> {
   try {
@@ -325,12 +312,7 @@ export async function generateDigest(env: DigestEnv, kind: DigestKind, edition: 
 
 // ---------- Garde-fous sur la réponse de l'IA ----------
 
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9 ]/g, ' ');
+const norm = normText;
 
 /** Un « angle » n'est gardé que s'il nomme au moins deux médias présents dans le sujet. */
 function validAngle(angle: string | null | undefined, articleIds: string[], rows: Row[]): string | null {

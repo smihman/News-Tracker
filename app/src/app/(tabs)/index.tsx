@@ -35,7 +35,8 @@ export default function TodayScreen() {
 
   const items: Item[] = [];
   if (data?.today && data.pending.length) items.push({ kind: 'pending' });
-  for (const r of data?.reports ?? []) items.push({ kind: 'hour', report: r });
+  // Les heures sans aucune info (la nuit) sont masquées
+  for (const r of data?.reports ?? []) if (r.count > 0) items.push({ kind: 'hour', report: r });
 
   const subtitle = data
     ? `${day === 'today' ? longDate(now) : 'Hier'} · ${data.total} info${data.total > 1 ? 's' : ''}${day === 'today' ? ' depuis minuit' : ''}`

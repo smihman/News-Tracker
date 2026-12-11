@@ -2,7 +2,8 @@ import { geminiBudget } from './ai.ts';
 import { currentEdition, generateDigest, listDigests, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
 import { refreshNow, runScheduled, type Env } from './refresh.ts';
 import { parseTickers, tickerBrief } from './tickers.ts';
-import { generateHour, parisDay, previousDay, readHourly } from './hourly.ts';
+import { generateHour, readHourly } from './hourly.ts';
+import { parisDay, previousDay } from './util.ts';
 import { SOURCES, SOURCES_BY_ID } from './sources.ts';
 
 const CORS: Record<string, string> = {

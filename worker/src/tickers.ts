@@ -5,6 +5,7 @@ import { fetchFeed } from '../../shared/feed/feed.ts';
 import { generate, parseJsonLoose } from './ai.ts';
 import type { DigestEnv } from './digest.ts';
 import { SOURCES_BY_ID } from './sources.ts';
+import { clip } from './util.ts';
 
 export interface TickerEnv extends DigestEnv {
   /** nombre maximum d'analyses générées par l'IA par jour (toutes listes confondues) */
@@ -139,7 +140,6 @@ async function gather(env: TickerEnv, t: Ticker, since: number): Promise<TickerA
   return [...byUrl.values()].sort((a, b) => b.publishedAt - a.publishedAt).slice(0, PER_TICKER);
 }
 
-const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '…');
 const str = (v: unknown, max: number) => (typeof v === 'string' ? clip(v.trim(), max) : '');
 const IMPORTANCE: Importance[] = ['haute', 'moyenne', 'faible', 'aucune'];
 

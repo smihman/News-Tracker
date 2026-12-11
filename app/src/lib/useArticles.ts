@@ -6,13 +6,13 @@ import { fetchOlder, searchRemote } from './sync';
 const PAGE = 40;
 
 /** Liste paginée lue depuis le cache local ; complète depuis le Worker en fin de liste. */
-export function useArticles(sources: string[], search: string, hideRead: boolean) {
+export function useArticles(sources: string[], search: string) {
   const [items, setItems] = useState<Article[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [end, setEnd] = useState(false);
 
-  const key = `${sources.join(',')}|${search}|${hideRead}`;
+  const key = `${sources.join(',')}|${search}`;
   const keyRef = useRef(key);
   keyRef.current = key;
   const busy = useRef(false);
@@ -22,7 +22,7 @@ export function useArticles(sources: string[], search: string, hideRead: boolean
     // Recherche : on interroge aussi l'historique du serveur (90 jours)
     if (search.trim().length >= 2) await searchRemote(search, sources).catch(() => 0);
     if (keyRef.current !== k) return;
-    const rows = await queryArticles({ sources, search, hideRead, limit: PAGE });
+    const rows = await queryArticles({ sources, search, limit: PAGE });
     if (keyRef.current !== k) return;
     setItems(rows);
     setEnd(false);
@@ -41,11 +41,11 @@ export function useArticles(sources: string[], search: string, hideRead: boolean
     const k = key;
     try {
       const last = items[items.length - 1];
-      let rows = await queryArticles({ sources, search, hideRead, after: last, limit: PAGE });
+      let rows = await queryArticles({ sources, search, after: last, limit: PAGE });
       if (rows.length < PAGE && !search) {
         const anchor = rows.length ? rows[rows.length - 1] : last;
         const added = await fetchOlder(sources, anchor).catch(() => 0);
-        if (added > 0) rows = await queryArticles({ sources, search, hideRead, after: last, limit: PAGE });
+        if (added > 0) rows = await queryArticles({ sources, search, after: last, limit: PAGE });
       }
       if (keyRef.current !== k) return;
       if (rows.length === 0) setEnd(true);

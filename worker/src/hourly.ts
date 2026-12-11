@@ -5,6 +5,7 @@
 import { generate, parseJsonLoose } from './ai.ts';
 import type { DigestEnv } from './digest.ts';
 import { GENERAL_IDS, SOURCES_BY_ID } from './sources.ts';
+import { clip, hourStart, normText, parisDay, previousDay } from './util.ts';
 
 export const THEMES: [string, string][] = [
   ['politique', 'Politique'],
@@ -39,54 +40,6 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DELAY_MS = 20 * MIN;
 
-// ---------- Heure de Paris ----------
-
-function parisFields(ms: number) {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Europe/Paris',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-    })
-      .formatToParts(new Date(ms))
-      .map((x) => [x.type, x.value]),
-  );
-  return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour, mi: +p.minute, s: +p.second };
-}
-
-/** Décalage Paris − UTC (ms) à l'instant donné. */
-function offset(ms: number): number {
-  const f = parisFields(ms);
-  return Date.UTC(f.y, f.mo - 1, f.d, f.h, f.mi, f.s) - Math.floor(ms / 1000) * 1000;
-}
-
-export function parisDay(ms: number): string {
-  const f = parisFields(ms);
-  return `${f.y}-${String(f.mo).padStart(2, '0')}-${String(f.d).padStart(2, '0')}`;
-}
-
-export function parisHour(ms: number): number {
-  return parisFields(ms).h;
-}
-
-/** Instant UTC du début de l'heure `hour` du jour `day` (heure de Paris), changements d'heure compris. */
-export function hourStart(day: string, hour: number): number {
-  const [y, mo, d] = day.split('-').map(Number);
-  const naive = Date.UTC(y, mo - 1, d, hour);
-  let t = naive - offset(naive);
-  t = naive - offset(t);
-  return t;
-}
-
-export function previousDay(day: string): string {
-  return parisDay(hourStart(day, 12) - 24 * HOUR);
-}
-
 // ---------- Génération ----------
 
 interface Row {
@@ -97,15 +50,7 @@ interface Row {
   published_at: number;
 }
 
-const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '…');
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .slice(0, 80);
+const norm = (s: string) => normText(s).slice(0, 80);
 
 async function hourRows(env: DigestEnv, day: string, hour: number): Promise<Row[]> {
   const start = hourStart(day, hour);
@@ -174,8 +119,17 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
       .map((r, i) => `a${i + 1} | ${SOURCES_BY_ID.get(r.source_id)?.name ?? r.source_id} | ${r.title}${r.summary ? ` — ${clip(r.summary, 140)}` : ''}`)
       .join('\n');
     const shortIds = rows.map((_, i) => `a${i + 1}`);
-    const { text, model } = await generate(env, SYSTEM, prompt(lines, hour, shortIds), 2500);
-    const raw = parseJsonLoose<{ headline?: unknown; classement?: Record<string, unknown>; resumes?: Record<string, unknown> }>(text);
+    // Économie : jamais Gemini (payant) pour ces 24 analyses quotidiennes, Workers AI uniquement.
+    // En cas d'échec, l'heure est enregistrée sans classement puis retentée plus tard (voir runHourly).
+    let raw: { headline?: unknown; classement?: Record<string, unknown>; resumes?: Record<string, unknown> } = {};
+    let model: string | null = null;
+    try {
+      const r = await generate({ ...env, AI_FORCE: 'workers' }, SYSTEM, prompt(lines, hour, shortIds), 2500);
+      raw = parseJsonLoose(r.text);
+      model = r.model;
+    } catch (e) {
+      console.warn(`[heure] ${day} ${hour}h sans classement : ${e instanceof Error ? e.message : e}`);
+    }
     const idOf = new Map(rows.map((r, i) => [`a${i + 1}`, r.id]));
     const byKey = new Map<string, HourTheme>();
     const used = new Set<string>();
@@ -197,7 +151,7 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
     // Rien ne se perd : une info oubliée par l'IA va dans « Autres »
     const leftover = rows.filter((r) => !used.has(r.id)).map((r) => r.id);
     if (leftover.length) {
-      const other = byKey.get('autre') ?? { key: 'autre', label: 'Autres', summary: '', articles: [] };
+      const other = byKey.get('autre') ?? { key: 'autre', label: model ? 'Autres' : 'Les infos', summary: '', articles: [] };
       other.articles.push(...leftover);
       byKey.set('autre', other);
     }
@@ -224,10 +178,18 @@ export async function runHourly(env: DigestEnv, now: number): Promise<string | n
   for (let h = 23; h >= 0; h--) candidates.push([today, h]);
   candidates.push([yesterday, 23], [yesterday, 22]);
 
-  const { results } = await env.DB.prepare('SELECT day, hour FROM hourly_reports WHERE day IN (?, ?)')
+  const { results } = await env.DB.prepare(
+    `SELECT day, hour, created_at, json_extract(data, '$.model') AS model, json_extract(data, '$.count') AS count
+     FROM hourly_reports WHERE day IN (?, ?)`,
+  )
     .bind(today, yesterday)
-    .all<{ day: string; hour: number }>();
-  const done = new Set(results.map((r) => `${r.day}:${r.hour}`));
+    .all<{ day: string; hour: number; created_at: number; model: string | null; count: number }>();
+  // Une heure enregistrée sans classement (IA indisponible) est retentée au bout de 30 min, jusqu'à 6 h après
+  const done = new Set(
+    results
+      .filter((r) => r.model || r.count <= 3 || now - r.created_at < 30 * MIN || now - hourStart(r.day, r.hour) > 6 * HOUR)
+      .map((r) => `${r.day}:${r.hour}`),
+  );
 
   for (const [day, hour] of candidates) {
     const end = hourStart(day, hour) + HOUR;

@@ -41,7 +41,7 @@ export default function FeedScreen() {
     if (filter.startsWith('source:') && !enabled.includes(filter.slice(7))) setFilter('tout');
   }, [enabled, filter]);
 
-  const { items, initialLoading, loadingMore, end, reload, loadMore } = useArticles(sources, debounced, false);
+  const { items, initialLoading, loadingMore, end, reload, loadMore } = useArticles(sources, debounced);
 
   // --- Synchronisation
   const syncing = useStore(syncStore, (s) => s.syncing);

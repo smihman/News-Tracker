@@ -21,7 +21,6 @@ interface Props {
 
 export const ArticleCard = memo(function ArticleCard({ article, variant, now, onPress, onLongPress, onSourcePress }: Props) {
   const t = useTheme();
-  const read = false;
   const src = SOURCES_BY_ID[article.source];
 
   const meta = (
@@ -49,7 +48,7 @@ export const ArticleCard = memo(function ArticleCard({ article, variant, now, on
 
   const titleStyle = [
     styles.title,
-    { color: read ? t.textFaint : t.text, fontWeight: read ? ('500' as const) : ('700' as const) },
+    { color: t.text, fontWeight: '700' as const },
   ];
 
   if (variant === 'large') {
@@ -61,7 +60,7 @@ export const ArticleCard = memo(function ArticleCard({ article, variant, now, on
         android_ripple={{ color: t.border, foreground: true }}
         style={[styles.card, { backgroundColor: t.surface }]}
       >
-        <Thumb uri={article.image} sourceId={article.source} style={styles.hero} dimmed={read} big />
+        <Thumb uri={article.image} sourceId={article.source} style={styles.hero} big />
         <View style={styles.body}>
           {meta}
           <Text style={[titleStyle, { fontSize: t.fs(19), lineHeight: t.fs(25) }]} numberOfLines={4}>
@@ -91,7 +90,7 @@ export const ArticleCard = memo(function ArticleCard({ article, variant, now, on
           {article.title}
         </Text>
       </View>
-      <Thumb uri={article.image} sourceId={article.source} style={styles.thumb} dimmed={read} />
+      <Thumb uri={article.image} sourceId={article.source} style={styles.thumb} />
     </Pressable>
   );
 });

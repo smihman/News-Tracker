@@ -4,6 +4,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { getJson } from './http';
 import { notifyNow } from './notifications';
 import { apiBase, settingsStore, useSettings } from './settings';
 
@@ -90,20 +91,10 @@ export async function fetchTickerBrief(): Promise<TickerBrief | null> {
   const list = settingsStore.get().tickers;
   if (!api || !list.length) return null;
   const p = param(list);
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 45000); // une analyse IA peut prendre ~15 s
-  try {
-    const res = await fetch(`${api}/tickers/brief?t=${encodeURIComponent(p)}`, { signal: ctrl.signal });
-    if (!res.ok) throw new Error(`Serveur : erreur HTTP ${res.status}`);
-    const brief = (await res.json()) as TickerBrief;
-    Storage.setItemSync(CACHE_KEY, JSON.stringify({ param: p, brief }));
-    return brief;
-  } catch (e) {
-    if (ctrl.signal.aborted) throw new Error('Analyse trop longue, réessayez dans un instant');
-    throw e instanceof Error ? e : new Error(String(e));
-  } finally {
-    clearTimeout(timer);
-  }
+  // Une analyse IA peut prendre ~15 s ; le serveur la garde 2 h en cache (aucun coût entre-temps)
+  const brief = await getJson<TickerBrief>(`${api}/tickers/brief?t=${encodeURIComponent(p)}`, 45000);
+  Storage.setItemSync(CACHE_KEY, JSON.stringify({ param: p, brief }));
+  return brief;
 }
 
 // ---------- Alertes ----------

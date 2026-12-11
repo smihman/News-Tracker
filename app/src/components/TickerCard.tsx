@@ -33,14 +33,13 @@ function importanceColors(i: Importance, t: Theme): { bg: string; fg: string } {
 
 function Line({ a, now }: { a: TickerArticle; now: number }) {
   const t = useTheme();
-  const read = false;
   return (
     <Pressable onPress={() => void openArticle(toArticle(a), t.surface)} android_ripple={{ color: t.border }} style={styles.line}>
       <View style={styles.flex}>
         <Text style={[styles.lineMeta, { color: t.textMuted, fontSize: t.fs(12) }]}>
           {a.sourceName} · {relativeTime(a.publishedAt, now)}
         </Text>
-        <Text style={[styles.lineTitle, { color: read ? t.textFaint : t.text, fontSize: t.fs(14.5) }]} numberOfLines={3}>
+        <Text style={[styles.lineTitle, { color: t.text, fontSize: t.fs(14.5) }]} numberOfLines={3}>
           {a.title}
         </Text>
       </View>
