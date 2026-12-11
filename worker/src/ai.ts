@@ -10,6 +10,8 @@ export interface AiEnv {
   AI_FALLBACK_MODEL?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
+  /** modèle Gemini de secours si le premier est saturé (défaut : gemini-flash-latest) */
+  GEMINI_FALLBACK_MODEL?: string;
   /** « fallback » (défaut) : Gemini seulement si Workers AI échoue ; « primary » : Gemini d'abord */
   GEMINI_ROLE?: string;
   /** usage interne (tests) : forcer un fournisseur */
@@ -153,11 +155,22 @@ async function gemini(env: AiEnv, system: string, user: string, maxTokens: numbe
   const budget = await geminiBudget(env);
   if (!budget.available) throw new Error(`Gemini non utilisé : ${budget.reason}`);
 
-  // Flash-Lite : le modèle le moins cher, suffisant pour de la synthèse
-  const model = env.GEMINI_MODEL || 'gemini-flash-lite-latest';
+  // Flash-Lite : le moins cher, suffisant pour de la synthèse. Les serveurs de Google saturent
+  // par modèle (503), donc on essaie plusieurs Flash-Lite avant Flash.
+  const models = [
+    ...new Set([
+      env.GEMINI_MODEL || 'gemini-flash-lite-latest',
+      'gemini-3.5-flash-lite',
+      env.GEMINI_FALLBACK_MODEL || 'gemini-flash-latest',
+    ]),
+  ];
   const t0 = Date.now();
-  const call = (opts: { thinking: boolean; schema: boolean }) =>
-    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  let res: Response | null = null;
+  let model = models[0];
+  const busy = (r: Response) => r.status === 503 || r.status === 429 || r.status === 500;
+
+  const call = (m: string, opts: { thinking: boolean; schema: boolean }) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY ?? '' },
       body: JSON.stringify({
@@ -174,11 +187,26 @@ async function gemini(env: AiEnv, system: string, user: string, maxTokens: numbe
       }),
     });
 
-  // Si l'API refuse un réglage (modèle qui l'ignore ou nom de champ changé), on réessaie sans
-  let res = await call({ thinking: true, schema: true });
-  if (res.status === 400) res = await call({ thinking: false, schema: true });
-  if (res.status === 400) res = await call({ thinking: false, schema: false });
-  if (!res.ok) throw new Error(`Gemini HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const attempt = async (m: string) => {
+    // Les modèles Gemini 3.x refusent thinkingBudget (400) et Flash-Lite ne « réfléchit » pas par
+    // défaut (0 token de réflexion mesuré) : on ne l'envoie que pour les modèles 2.5.
+    const thinking = m.includes('2.5');
+    let r = await call(m, { thinking, schema: true });
+    if (r.status === 400) r = await call(m, { thinking: false, schema: false });
+    return r;
+  };
+
+  // Modèle saturé (503/429) : une nouvelle tentative après 4 s, puis le modèle suivant
+  for (const m of models) {
+    model = m;
+    res = await attempt(m);
+    if (busy(res)) {
+      await new Promise((ok) => setTimeout(ok, 4000));
+      res = await attempt(m);
+    }
+    if (!busy(res)) break;
+  }
+  if (!res || !res.ok) throw new Error(`Gemini HTTP ${res?.status}: ${((await res?.text()) ?? '').slice(0, 200)}`);
 
   const data = (await res.json()) as GeminiResponse;
   const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
