@@ -5,7 +5,7 @@
 import { generate, parseJsonLoose } from './ai.ts';
 import type { DigestEnv } from './digest.ts';
 import { GENERAL_IDS, SOURCES_BY_ID } from './sources.ts';
-import { clip, hourStart, normText, parisDay, previousDay } from './util.ts';
+import { clip, hourStart, normText, parisDay, parisHour, previousDay } from './util.ts';
 
 export const THEMES: [string, string][] = [
   ['politique', 'Politique'],
@@ -56,23 +56,51 @@ interface Row {
   title: string;
   summary: string | null;
   published_at: number;
+  fetched_at: number;
 }
 
 const norm = (s: string) => normText(s).slice(0, 80);
+const SRC_IN = `source_id IN (${GENERAL_IDS.map(() => '?').join(',')})`;
 
+/**
+ * Articles du rapport de l'heure : ceux publiés dans l'heure, plus les « retardataires »,
+ * c'est-à-dire publiés plus tôt mais arrivés (flux lu en retard) après le rapport de leur heure.
+ * Sans ce rattrapage, ces articles n'apparaîtraient dans aucun rapport.
+ */
 async function hourRows(env: DigestEnv, day: string, hour: number): Promise<Row[]> {
   const start = hourStart(day, hour);
   const end = start + HOUR;
   const { results } = await env.DB.prepare(
-    `SELECT id, source_id, title, summary, published_at FROM articles
-     WHERE published_at >= ? AND published_at < ? AND source_id IN (${GENERAL_IDS.map(() => '?').join(',')})
-     ORDER BY published_at ASC LIMIT 200`,
+    `SELECT id, source_id, title, summary, published_at, fetched_at FROM articles
+     WHERE published_at >= ? AND published_at < ? AND ${SRC_IN} ORDER BY published_at ASC LIMIT 200`,
   )
     .bind(start, end, ...GENERAL_IDS)
     .all<Row>();
+
+  const { results: reps } = await env.DB.prepare(
+    'SELECT day, hour, created_at FROM hourly_reports WHERE day IN (?, ?) AND NOT (day = ? AND hour = ?)',
+  )
+    .bind(day, previousDay(day), day, hour)
+    .all<{ day: string; hour: number; created_at: number }>();
+  let late: Row[] = [];
+  if (reps.length) {
+    const reportAt = new Map(reps.map((r) => [`${r.day}:${r.hour}`, r.created_at]));
+    const lastGen = Math.max(...reps.map((r) => r.created_at));
+    const { results: cand } = await env.DB.prepare(
+      `SELECT id, source_id, title, summary, published_at, fetched_at FROM articles
+       WHERE fetched_at > ? AND published_at < ? AND published_at >= ? AND ${SRC_IN} ORDER BY published_at ASC LIMIT 100`,
+    )
+      .bind(lastGen, start, start - 24 * HOUR, ...GENERAL_IDS)
+      .all<Row>();
+    late = cand.filter((r) => {
+      const at = reportAt.get(`${parisDay(r.published_at)}:${parisHour(r.published_at)}`);
+      return at !== undefined && at < r.fetched_at;
+    });
+  }
+
   // Même dépêche reprise par plusieurs médias : on garde la première
   const seen = new Set<string>();
-  return results.filter((r) => {
+  return [...results, ...late].filter((r) => {
     const k = norm(r.title);
     if (seen.has(k)) return false;
     seen.add(k);
@@ -82,11 +110,11 @@ async function hourRows(env: DigestEnv, day: string, hour: number): Promise<Row[
 
 const SYSTEM =
   "Tu es un journaliste de permanence qui tient le fil de l'actualité heure par heure, pour un lecteur français. " +
-  "Neutre, factuel et concis. Tu t'appuies UNIQUEMENT sur les informations fournies, sans rien inventer ni déduire. " +
-  'Quand une formulation relève du point de vue d’un média, attribue-la. Tu réponds uniquement avec un objet JSON valide.';
+  "Strictement factuel, neutre et concis. Tu t'appuies UNIQUEMENT sur les titres et résumés fournis : aucun fait, chiffre ou nom inventé ou déduit. " +
+  'Tu réponds uniquement avec un objet JSON valide.';
 
 function prompt(lines: string, hour: number, ids: string[]): string {
-  return `Voici toutes les informations publiées entre ${hour} h et ${hour + 1} h (identifiant | média | titre — résumé) :
+  return `Voici des informations publiées entre ${hour} h et ${hour + 1} h (identifiant | média (positionnement) | titre — résumé) :
 
 ${lines}
 
@@ -100,13 +128,60 @@ Thèmes :
 - culture : culture, médias, livres, cinéma, musique, sport, jeux
 - autre : uniquement si aucun thème ne convient
 
-Rédige un rapport exhaustif mais léger de l'heure :
+Rédige un rapport factuel et exhaustif :
 1. "classement" : donne le thème de CHAQUE identifiant (${ids.length} identifiants, de ${ids[0]} à ${ids[ids.length - 1]}, aucun oubli).
-2. "breves" : une brève par événement, c'est-à-dire une phrase courte, factuelle et autonome (25 mots maximum) qui donne l'information essentielle, sans formule vague. Si plusieurs identifiants parlent du même événement, une seule brève les regroupe. Chaque identifiant doit figurer dans une brève, y compris les informations mineures : rien ne doit être perdu.
-3. "headline" : une phrase qui résume l'heure, sans mentionner l'heure.
+2. "breves" : une brève par événement = une phrase affirmative de 25 mots maximum qui énonce le fait : qui, quoi, où, et le chiffre clé s'il figure dans le titre ou le résumé.
+   - Strictement factuel : rien qui ne soit dans le titre ou le résumé. Pas de question, pas de formule vague (« fait débat », « suscite des réactions », « un article analyse… », « un podcast revient sur… ») : dis ce qui est établi ou affirmé.
+   - Citation : indique qui parle et ce qu'il affirme (« Donald Trump juge que… »), jamais une citation seule.
+   - Opinion, éditorial, tribune, analyse : résume la thèse et attribue-la (« Pour Causeur, … », « Selon Libération, … »). Un jugement (« sous la pression de », « scandale », « dérive », « complicité ») n'est jamais présenté comme un fait.
+   - "k" : le thème de la brève.
+   - Plusieurs identifiants sur le même événement : une seule brève qui les regroupe.
+   - Chaque identifiant figure dans une brève, même le plus mineur : rien ne doit être perdu.
+3. "headline" : une phrase factuelle qui résume ces informations, sans mentionner l'heure.
 
 Réponds avec ce JSON exact :
-{"headline":"…","classement":{"a1":"politique","a2":"international"},"breves":[{"t":"…","ids":["a1","a4"]}]}`;
+{"headline":"…","classement":{"a1":"politique","a2":"international"},"breves":[{"t":"…","k":"politique","ids":["a1","a4"]}]}`;
+}
+
+/** Au-delà de ce nombre d'infos, l'heure est traitée en plusieurs lots (l'IA en oublie moins). */
+const CHUNK = 35;
+
+type RawHour = { headline?: unknown; classement?: Record<string, unknown>; breves?: { t?: unknown; k?: unknown; ids?: unknown }[] };
+
+const STOP = new Set(['dans', 'pour', 'avec', 'apres', 'contre', 'sans', 'sous', 'entre', 'plus', 'leur', 'leurs', 'cette', 'selon']);
+const words = (s: string) => new Set(normText(s).split(' ').filter((w) => w.length > 3 && !STOP.has(w)));
+
+// Garde-fous de classement, appliqués seulement quand l'IA ne donne pas de thème ou se trompe de façon nette
+const KEYWORDS: [string, RegExp][] = [
+  ['politique', /\b(gouvernement|ministre|assemblee|senat|depute|budget|49 3|motion|election|presidentielle|parti|rn|lfi|ps|macron|lecornu|maire|municipal)/],
+  ['economie', /\b(prix|euros?|entreprise|emploi|chomage|inflation|bourse|carburant|salaire|banque|marche|croissance|dette|impot|taxe|retraite)/],
+  ['societe', /\b(ehpad|ecole|college|lycee|universite|hopital|sante|police|gendarmerie|enquete|proces|tribunal|condamne|agression|violences|drogue|cocaine)/],
+  ['environnement', /\b(climat|energie|biodiversite|pollution|agricult|eau|secheresse|incendie|cyclone)/],
+  ['sciences', /\b(intelligence artificielle|ia|numerique|technolog|espace|science|recherche)/],
+  ['culture', /\b(film|cinema|livre|roman|musique|concert|festival|exposition|musee|football|rugby|tennis|sport|match|jeu video)/],
+];
+const FRENCH_PLACES =
+  /\b(paris|marseille|lyon|toulouse|lille|bordeaux|nantes|nice|strasbourg|montpellier|rennes|martinique|guadeloupe|mayotte|reunion|guyane|nouvelle caledonie|corse|bretagne|ile de france)\b/;
+
+/** Thème déduit des mots-clés quand l'IA n'en donne pas. */
+export function guessTheme(text: string): string {
+  const t = normText(text);
+  for (const [key, re] of KEYWORDS) if (re.test(t)) return key;
+  return 'autre';
+}
+
+/** Une brève « internationale » qui se passe en France (ville, outre-mer) est reclassée en Société. */
+export function fixTheme(key: string, text: string): string {
+  if (key === 'international' && FRENCH_PLACES.test(normText(text))) return 'societe';
+  return key;
+}
+
+/** Deux brèves sur le même fait (lots différents) : on garde la première et on fusionne les articles. */
+function sameEvent(a: string, b: string): boolean {
+  const wa = words(a);
+  const wb = words(b);
+  const inter = [...wa].filter((w) => wb.has(w)).length;
+  return inter / Math.max(1, Math.min(wa.size, wb.size)) >= 0.6;
 }
 
 export async function generateHour(env: DigestEnv, day: string, hour: number, now: number): Promise<HourReport> {
@@ -132,66 +207,116 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
       model: null,
     };
   } else {
-    const lines = rows
-      .map((r, i) => `a${i + 1} | ${SOURCES_BY_ID.get(r.source_id)?.name ?? r.source_id} | ${r.title}${r.summary ? ` — ${clip(r.summary, 140)}` : ''}`)
-      .join('\n');
-    const shortIds = rows.map((_, i) => `a${i + 1}`);
-    // Économie : jamais Gemini (payant) pour ces 24 analyses quotidiennes, Workers AI uniquement.
-    // En cas d'échec, l'heure est enregistrée sans classement puis retentée plus tard (voir runHourly).
-    let raw: { headline?: unknown; classement?: Record<string, unknown>; breves?: { t?: unknown; ids?: unknown }[] } = {};
-    let model: string | null = null;
-    try {
-      const r = await generate({ ...env, AI_FORCE: 'workers' }, SYSTEM, prompt(lines, hour, shortIds), 4000);
-      raw = parseJsonLoose(r.text);
-      model = r.model;
-    } catch (e) {
-      console.warn(`[heure] ${day} ${hour}h sans classement : ${e instanceof Error ? e.message : e}`);
-    }
-    const rowOf = new Map(rows.map((r, i) => [`a${i + 1}`, r]));
+    // Lots équilibrés de 35 infos au plus (ex. 46 infos → 23 + 23)
+    const nChunks = Math.ceil(rows.length / CHUNK);
+    const size = Math.ceil(rows.length / nChunks);
+    const chunks = Array.from({ length: nChunks }, (_, c) => rows.slice(c * size, (c + 1) * size));
+
     const label = (k: string) => THEMES.find(([x]) => x === k)![1];
-
-    // Thème de chaque article selon le classement de l'IA
     const themeOf = new Map<string, string>();
-    for (const [short, themeRaw] of Object.entries(raw.classement && typeof raw.classement === 'object' ? raw.classement : {})) {
-      const row = rowOf.get(short.trim());
-      const key = String(themeRaw).trim().toLowerCase();
-      if (row) themeOf.set(row.id, THEME_KEYS.has(key) ? key : 'autre');
-    }
-
     const byKey = new Map<string, HourTheme>();
+    const used = new Set<string>();
+    const headlines: string[] = [];
+    let model: string | null = null;
+
     const add = (key: string, breve: HourBreve) => {
+      // Même fait déjà rédigé (autre lot, éventuellement autre thème) : on fusionne les articles
+      for (const th of byKey.values()) {
+        const dup = th.breves!.find((b) => sameEvent(b.text, breve.text));
+        if (dup) {
+          dup.articles.push(...breve.articles);
+          th.articles.push(...breve.articles);
+          return;
+        }
+      }
       const cur = byKey.get(key) ?? { key, label: label(key), summary: '', articles: [], breves: [] };
       cur.breves!.push(breve);
       cur.articles.push(...breve.articles);
       byKey.set(key, cur);
     };
+    const themeKey = (v: unknown) => {
+      const k = String(v ?? '').trim().toLowerCase();
+      return THEME_KEYS.has(k) ? k : null;
+    };
 
-    // Brèves rédigées : leur thème est celui de leur premier article
-    const used = new Set<string>();
-    for (const b of Array.isArray(raw.breves) ? raw.breves : []) {
-      const text = typeof b?.t === 'string' ? clip(b.t.trim(), 260) : '';
-      const ids = (Array.isArray(b?.ids) ? b.ids : [])
-        .map((x) => rowOf.get(String(x).trim())?.id)
-        .filter((x): x is string => !!x && !used.has(x));
-      if (!text || !ids.length) continue;
-      ids.forEach((x) => used.add(x));
-      add(themeOf.get(ids[0]) ?? 'autre', { text, articles: ids });
-    }
+    /** Un appel IA sur un lot ; renvoie les ids non couverts. */
+    const runChunk = async (chunk: Row[]): Promise<Row[]> => {
+      const lines = chunk
+        .map((r, i) => {
+          const s = SOURCES_BY_ID.get(r.source_id);
+          // Le positionnement aide l'IA à repérer les cadrages d'opinion, à attribuer
+          const who = s ? `${s.name} (${s.positionnement})` : r.source_id;
+          return `a${i + 1} | ${who} | ${r.title}${r.summary ? ` — ${clip(r.summary, 220)}` : ''}`;
+        })
+        .join('\n');
+      const shortIds = chunk.map((_, i) => `a${i + 1}`);
+      // Économie : jamais Gemini (payant) pour ces analyses quotidiennes, Workers AI uniquement.
+      // En cas d'échec, les infos gardent leur titre ; l'heure est retentée plus tard (voir runHourly).
+      let raw: RawHour = {};
+      try {
+        const r = await generate({ ...env, AI_FORCE: 'workers' }, SYSTEM, prompt(lines, hour, shortIds), 3500);
+        raw = parseJsonLoose(r.text);
+        model = r.model;
+      } catch (e) {
+        console.warn(`[heure] ${day} ${hour}h, lot sans brèves : ${e instanceof Error ? e.message : e}`);
+      }
+      const rowOf = new Map(chunk.map((r, i) => [`a${i + 1}`, r]));
 
-    // Rien ne se perd : une info absente des brèves y entre avec son titre d'origine
+      // Thème de chaque article selon le classement de l'IA
+      for (const [short, themeRaw] of Object.entries(raw.classement && typeof raw.classement === 'object' ? raw.classement : {})) {
+        const row = rowOf.get(short.trim());
+        const key = themeKey(themeRaw);
+        if (row && key) themeOf.set(row.id, key);
+      }
+      // Brèves rédigées : thème indiqué dans la brève, sinon celui de son premier article
+      for (const b of Array.isArray(raw.breves) ? raw.breves : []) {
+        const text = typeof b?.t === 'string' ? clip(b.t.trim(), 260) : '';
+        const ids = (Array.isArray(b?.ids) ? b.ids : [])
+          .map((x) => rowOf.get(String(x).trim())?.id)
+          .filter((x): x is string => !!x && !used.has(x));
+        if (!text || !ids.length) continue;
+        ids.forEach((x) => used.add(x));
+        const k = themeKey(b.k) ?? themeOf.get(ids[0]) ?? guessTheme(text);
+        add(fixTheme(k === 'autre' ? guessTheme(text) : k, text), { text, articles: ids });
+      }
+      if (typeof raw.headline === 'string' && raw.headline.trim()) headlines.push(raw.headline.trim());
+      return chunk.filter((r) => !used.has(r.id));
+    };
+
+    for (const chunk of chunks) await runChunk(chunk);
+
+    // Rattrapage : les infos oubliées par l'IA sont renvoyées dans un petit appel dédié
+    const missed = rows.filter((r) => !used.has(r.id));
+    if (missed.length && model) await runChunk(missed);
+
+    // Rien ne se perd : une info toujours absente y entre avec son titre d'origine
     for (const r of rows) {
       if (used.has(r.id)) continue;
-      add(themeOf.get(r.id) ?? 'autre', { text: r.title, articles: [r.id] });
+      add(fixTheme(themeOf.get(r.id) ?? guessTheme(r.title), r.title), { text: r.title, articles: [r.id] });
     }
     if (!model && byKey.has('autre')) byKey.get('autre')!.label = 'Les infos';
 
     const themes = THEMES.map(([k]) => byKey.get(k)).filter((t): t is HourTheme => !!t && t.articles.length > 0);
-    report = {
-      ...base,
-      headline: typeof raw.headline === 'string' && raw.headline.trim() ? clip(raw.headline.trim(), 220) : rows[0].title,
-      themes,
-      model,
-    };
+
+    // Plusieurs lots : une phrase de synthèse commune, rédigée à partir des brèves (petit appel)
+    let headline = headlines[0] ?? rows[0].title;
+    if (nChunks > 1 && model) {
+      try {
+        const list = themes.flatMap((t) => t.breves!.slice(0, 6).map((b) => `- ${b.text}`)).join('\n');
+        const r = await generate(
+          { ...env, AI_FORCE: 'workers' },
+          SYSTEM,
+          `Voici les brèves d'une heure d'actualité :\n${list}\n\nÉcris une phrase factuelle qui résume cette heure, sans mentionner l'heure. Réponds avec ce JSON exact : {"headline":"…"}`,
+          300,
+        );
+        const h = parseJsonLoose<{ headline?: unknown }>(r.text).headline;
+        if (typeof h === 'string' && h.trim()) headline = h.trim();
+      } catch {
+        /* on garde la synthèse du premier lot */
+      }
+    }
+
+    report = { ...base, headline: clip(headline, 220), themes, model };
   }
 
   await env.DB.prepare('INSERT OR REPLACE INTO hourly_reports (day, hour, created_at, data) VALUES (?, ?, ?, ?)')

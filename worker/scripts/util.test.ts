@@ -30,3 +30,12 @@ test('Texte : normalisation et coupe propre', () => {
   assert.equal(normText('Élysée : l’Assemblée vote !'), 'elysee l assemblee vote');
   assert.equal(clip('Un titre assez long pour être coupé', 20), 'Un titre assez long…');
 });
+
+test('Classement de secours des brèves horaires', async () => {
+  const { guessTheme, fixTheme } = await import('../src/hourly.ts');
+  assert.equal(guessTheme('Le gouvernement dépose 118 amendements pour le budget 2027'), 'politique');
+  assert.equal(guessTheme('Le prix du litre de SP95 atteint 1,960 euro'), 'economie');
+  assert.equal(guessTheme('Un Ehpad privé condamné à une amende'), 'societe');
+  assert.equal(fixTheme('international', 'La marine saisit 7 tonnes de cocaïne au large de la Martinique'), 'societe');
+  assert.equal(fixTheme('international', 'La France regrette l’absence de Zelensky au G20'), 'international');
+});

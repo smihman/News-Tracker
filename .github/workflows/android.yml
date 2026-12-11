@@ -1,4 +1,5 @@
 # Compile l'APK Android et le publie dans une Release GitHub (téléchargeable depuis le téléphone).
+# Deux jobs en parallèle : l'APK du téléphone (arm64, publié) et l'APK de test (x86_64, pour l'émulateur).
 # Secrets requis (Settings → Secrets and variables → Actions) :
 #   ANDROID_KEYSTORE_BASE64    contenu de .secrets/ANDROID_KEYSTORE_BASE64.txt
 #   ANDROID_KEYSTORE_PASSWORD  contenu de .secrets/ANDROID_KEYSTORE_PASSWORD.txt
@@ -24,8 +25,17 @@ concurrency:
 
 jobs:
   build:
+    name: APK ${{ matrix.abi }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a # téléphone : publié dans la Release
+            publish: true
+          - abi: x86_64 # émulateur du test de démarrage : jamais publié
+            publish: false
     defaults:
       run:
         working-directory: app
@@ -33,6 +43,12 @@ jobs:
       BUILD_NUMBER: ${{ github.run_number }}
       EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
       NDK_VERSION: 27.1.12297006
+      # ccache : le C++ des bibliothèques natives n'est recompilé que s'il change
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: 'true'
+      CCACHE_COMPILERCHECK: content
     steps:
       - uses: actions/checkout@v4
 
@@ -47,7 +63,14 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # Cache Gradle (dépendances + cache de compilation partagé entre les builds)
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache C++ (ccache)
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ccache-${{ matrix.abi }}
+          max-size: 1G
 
       # NDK requis par React Native : mis en cache, et installé avec nouvelles tentatives
       # (un téléchargement corrompu depuis les serveurs Google a déjà fait échouer un build).
@@ -76,10 +99,14 @@ jobs:
         run: npm ci
 
       - name: Vérification TypeScript
+        if: matrix.publish
         run: npx tsc --noEmit
 
       - name: Génération du projet Android (prebuild)
-        run: npx expo prebuild --platform android --clean --no-install
+        run: |
+          npx expo prebuild --platform android --clean --no-install
+          # Réglages de CI : cache de compilation Gradle et plus de mémoire (le dernier réglage l'emporte)
+          printf '\norg.gradle.caching=true\norg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g\n' >> android/gradle.properties
 
       - name: Clé de signature
         env:
@@ -91,27 +118,32 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
 
-      - name: Compilation de l'APK (arm64)
+      - name: Compilation de l'APK (${{ matrix.abi }})
         working-directory: app/android
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          ./gradlew assembleRelease --no-daemon \
-            -PreactNativeArchitectures=arm64-v8a \
+          ./gradlew assembleRelease --no-daemon --build-cache \
+            -PreactNativeArchitectures=${{ matrix.abi }} \
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.p12" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias=kiosque \
             -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+          ccache --show-stats || true
 
+      # ---------- APK du téléphone : Release ----------
       - name: Renommage
+        if: matrix.publish
         run: cp android/app/build/outputs/apk/release/app-release.apk "kiosque-1.0.${{ github.run_number }}.apk"
 
       - uses: actions/upload-artifact@v4
+        if: matrix.publish
         with:
           name: kiosque-apk
           path: app/kiosque-*.apk
 
       - name: Publication (Release GitHub)
+        if: matrix.publish
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
@@ -122,24 +154,13 @@ jobs:
             APK Android (arm64) — à ouvrir depuis le téléphone pour installer ou mettre à jour Kiosque.
             Commit : ${{ github.sha }}
 
-      # APK x86_64 réservé au test de démarrage sur émulateur (jamais publié dans la Release) :
-      # l'émulateur de GitHub ne sait pas exécuter les bibliothèques ARM de l'APK du téléphone.
-      - name: APK de test x86_64 (émulateur)
-        continue-on-error: true
-        working-directory: app/android
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          ./gradlew assembleRelease --no-daemon \
-            -PreactNativeArchitectures=x86_64 \
-            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.p12" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias=kiosque \
-            -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
-          cp app/build/outputs/apk/release/app-release.apk ../test-x86_64.apk
+      # ---------- APK de test : artefact pour le test de démarrage ----------
+      - name: APK de test x86_64
+        if: ${{ !matrix.publish }}
+        run: cp android/app/build/outputs/apk/release/app-release.apk test-x86_64.apk
 
       - uses: actions/upload-artifact@v4
-        continue-on-error: true
+        if: ${{ !matrix.publish }}
         with:
           name: kiosque-x86_64-test
           path: app/test-x86_64.apk

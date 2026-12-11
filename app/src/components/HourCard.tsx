@@ -34,32 +34,54 @@ function Breve({ breve, articles }: { breve: HourBreve; articles: Record<string,
   );
 }
 
+/** Termine une phrase par un point si besoin, pour enchaîner les brèves en paragraphe. */
+const sentence = (s: string) => (/[.!?…»"]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+
+/**
+ * Un thème : les brèves s'enchaînent en un paragraphe continu ; les articles sources
+ * restent masqués derrière « Sources (N) », qu'on déplie pour lire un article.
+ */
 function Theme({ theme, articles }: { theme: HourTheme; articles: Record<string, HourArticle> }) {
   const t = useTheme();
+  const [showSources, setShowSources] = useState(false);
   const color = THEME_COLORS[theme.key] ?? THEME_COLORS.autre;
-  // Ancien format (avant les brèves) : une brève par article, titre d'origine
-  const breves: HourBreve[] =
-    theme.breves ?? theme.articles.filter((id) => articles[id]).map((id) => ({ text: articles[id].title, articles: [id] }));
+  const list = theme.articles.map((id) => articles[id]).filter((a): a is HourArticle => !!a);
+  // Ancien format (avant les brèves) : la synthèse du thème, sinon les titres enchaînés
+  const paragraph = theme.breves
+    ? theme.breves.map((b) => sentence(b.text)).join(' ')
+    : theme.summary || list.map((a) => sentence(a.title)).join(' ');
+
   return (
     <View style={styles.theme}>
       <View style={styles.themeHead}>
         <View style={[styles.themeBar, { backgroundColor: color }]} />
         <Text style={[styles.themeLabel, { color }]}>{theme.label.toUpperCase()}</Text>
-        <Text style={[styles.themeCount, { color: t.textFaint }]}>{theme.articles.length}</Text>
       </View>
-      {!theme.breves && theme.summary ? (
-        <Text style={[styles.summary, { color: t.textMuted, fontSize: t.fs(14), lineHeight: t.fs(20) }]}>{theme.summary}</Text>
+      <Text style={[styles.paragraph, { color: t.text, fontSize: t.fs(15), lineHeight: t.fs(22.5) }]}>{paragraph}</Text>
+      {list.length > 0 ? (
+        <Pressable
+          onPress={() => {
+            tap();
+            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+            setShowSources(!showSources);
+          }}
+          hitSlop={8}
+          style={styles.sourcesBtn}
+        >
+          <Text style={[styles.sourcesText, { color: t.textFaint }]}>
+            {showSources ? 'Masquer les sources' : `Sources (${list.length})`}
+          </Text>
+          <MaterialCommunityIcons name={showSources ? 'chevron-up' : 'chevron-down'} size={15} color={t.textFaint} />
+        </Pressable>
       ) : null}
-      {breves.map((b, i) => (
-        <Breve key={i} breve={b} articles={articles} />
-      ))}
+      {showSources ? list.map((a) => <Breve key={a.id} breve={{ text: a.title, articles: [a.id] }} articles={articles} />) : null}
     </View>
   );
 }
 
 /**
  * Une heure : repliée, sa phrase de synthèse et le nombre d'infos par thème ;
- * dépliée, le rapport complet en brèves, thème par thème (aucune info omise).
+ * dépliée, le rapport complet : un paragraphe par thème (aucune info omise), sources masquées.
  */
 export const HourCard = memo(function HourCard({
   report,
@@ -167,8 +189,9 @@ const styles = StyleSheet.create({
   themeHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
   themeBar: { width: 4, height: 14, borderRadius: 2 },
   themeLabel: { fontSize: 11.5, fontWeight: '900', letterSpacing: 0.8, flex: 1 },
-  themeCount: { fontSize: 12, fontWeight: '700' },
-  summary: { marginBottom: 2 },
+  paragraph: { fontWeight: '400' },
+  sourcesBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', paddingVertical: 2 },
+  sourcesText: { fontSize: 12.5, fontWeight: '600' },
   breve: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 5, paddingRight: 4, borderRadius: 8 },
   dot: { width: 7, height: 7, borderRadius: 4, marginTop: 7 },
   breveText: { flex: 1, fontWeight: '500' },
