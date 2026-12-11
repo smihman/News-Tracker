@@ -207,16 +207,23 @@ function truncate(s: string, n: number): string {
   return (sp > n * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,;:.–-]+$/, '') + '…';
 }
 
-function blocks(xml: string, tag: string): string[] {
+/** Les `max` premiers blocs <tag>…</tag> : on s'arrête là, sans parcourir la suite du fichier. */
+function blocks(xml: string, tag: string, max: number): string[] {
   const re = new RegExp(`<${tag}(?:\\s[^>]*)?>[\\s\\S]*?</${tag}\\s*>`, 'gi');
-  return xml.match(re) ?? [];
+  const out: string[] = [];
+  let m: RegExpExecArray | null;
+  while (out.length < max && (m = re.exec(xml))) out.push(m[0]);
+  return out;
 }
 
-export function parseFeed(xml: string): FeedItem[] {
+/** Entrées lues par flux : les flux sont triés du plus récent au plus ancien, la suite est de l'archive. */
+export const MAX_ITEMS = 50;
+
+export function parseFeed(xml: string, maxItems = MAX_ITEMS): FeedItem[] {
   let atom = false;
-  let raw = blocks(xml, 'item');
+  let raw = blocks(xml, 'item', maxItems);
   if (raw.length === 0) {
-    raw = blocks(xml, 'entry');
+    raw = blocks(xml, 'entry', maxItems);
     atom = raw.length > 0;
   }
   const items: FeedItem[] = [];
