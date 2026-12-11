@@ -32,6 +32,7 @@ jobs:
     env:
       BUILD_NUMBER: ${{ github.run_number }}
       EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
+      NDK_VERSION: 27.1.12297006
     steps:
       - uses: actions/checkout@v4
 
@@ -47,6 +48,29 @@ jobs:
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v4
+
+      # NDK requis par React Native : mis en cache, et installé avec nouvelles tentatives
+      # (un téléchargement corrompu depuis les serveurs Google a déjà fait échouer un build).
+      - name: Cache du NDK
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/lib/android/sdk/ndk/${{ env.NDK_VERSION }}
+          key: ndk-${{ env.NDK_VERSION }}
+
+      - name: Installation du NDK
+        working-directory: .
+        run: |
+          NDK_DIR="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [ -f "$NDK_DIR/source.properties" ]; then echo "NDK $NDK_VERSION déjà présent"; exit 0; fi
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for i in 1 2 3 4; do
+            rm -rf "$NDK_DIR"
+            if yes | "$SDKM" --install "ndk;$NDK_VERSION" > /tmp/ndk.log 2>&1 && [ -f "$NDK_DIR/source.properties" ]; then
+              echo "NDK $NDK_VERSION installé (tentative $i)"; exit 0
+            fi
+            echo "Échec de la tentative $i :"; tail -5 /tmp/ndk.log; sleep $((i * 20))
+          done
+          echo "::error::Impossible d'installer le NDK $NDK_VERSION"; exit 1
 
       - name: Dépendances
         run: npm ci
