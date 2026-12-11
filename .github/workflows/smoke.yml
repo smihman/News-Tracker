@@ -1,0 +1,76 @@
+# Test de démarrage : installe des APK publiés sur un émulateur Android, les lance,
+# et publie le journal (logcat) dans un ticket GitHub pour diagnostiquer un plantage.
+name: Test de démarrage APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/smoke.yml'
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: 'Versions à tester, séparées par des espaces (ex. v1.0.6 v1.0.7)'
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TAGS: ${{ inputs.tags || 'v1.0.6 v1.0.7' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Activer KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Télécharger les APK
+        run: |
+          for t in $TAGS; do
+            mkdir -p "apk/$t"
+            gh release download "$t" -R "$GITHUB_REPOSITORY" -p '*.apk' -D "apk/$t"
+          done
+          ls -R apk
+
+      - name: Script de test
+        run: |
+          cat > smoke.sh <<'EOF'
+          #!/bin/bash
+          PKG=fr.kiosque.news
+          : > report.md
+          for t in $TAGS; do
+            echo "## $t" >> report.md
+            adb install -r apk/$t/*.apk >> report.md 2>&1 || echo "INSTALL KO" >> report.md
+            adb logcat -c
+            adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+            sleep 40
+            if adb shell pidof $PKG > /dev/null; then echo "**Processus vivant après 40 s**" >> report.md; else echo "**PROCESSUS MORT (plantage)**" >> report.md; fi
+            echo '```' >> report.md
+            adb logcat -d -v brief | grep -E "AndroidRuntime|FATAL|ReactNativeJS|ReactNative|unknown:React|Expo|expo\.|kiosque|Exception|Error:|SoLoader|libc   " | grep -v "GoogleApiManager\|Finsky\|gms\." | head -150 >> report.md
+            echo '```' >> report.md
+          done
+          EOF
+          chmod +x smoke.sh
+
+      - name: Émulateur Android et lancement
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: ./smoke.sh
+
+      - name: Publier le rapport dans un ticket
+        if: always()
+        run: |
+          test -f report.md || echo "Pas de rapport (émulateur non démarré)" > report.md
+          gh issue create -R "$GITHUB_REPOSITORY" --title "Test de démarrage APK ($TAGS) - run $GITHUB_RUN_NUMBER" --body-file report.md
