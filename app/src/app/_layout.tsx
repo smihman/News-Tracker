@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { setTickerAlertsTask } from '../lib/background';
+import { cleanImageCacheIfDue } from '../lib/images';
 import { restoreDigestNotifications } from '../lib/notifications';
 import { settingsStore } from '../lib/settings';
 import { useTheme } from '../theme';
@@ -25,6 +26,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     void restoreDigestNotifications().catch(() => {});
+    void cleanImageCacheIfDue();
     // La tâche d'alertes est réenregistrée à chaque lancement (sans effet si déjà active)
     void setTickerAlertsTask(settingsStore.get().tickerAlerts).catch(() => {});
     void Notifications.getLastNotificationResponseAsync().then(openFromNotification);

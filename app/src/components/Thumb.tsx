@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { resized } from '../lib/images';
 import { initials, sourceColor, SOURCES_BY_ID } from '../lib/sources';
 
 interface Props {
@@ -12,24 +13,29 @@ interface Props {
   big?: boolean;
 }
 
-/** Image de l'article, ou visuel aux couleurs du média s'il n'y en a pas. */
+/**
+ * Image de l'article, allégée (taille affichée, WebP) ; si l'allègement échoue, image d'origine ;
+ * sinon, visuel aux couleurs du média.
+ */
 export function Thumb({ uri, sourceId, style, dimmed, big }: Props) {
-  const [failed, setFailed] = useState<string | null>(null);
+  // 0 = image allégée, 1 = image d'origine, 2 = aucune image
+  const [step, setStep] = useState<{ uri: string | null; n: number }>({ uri, n: 0 });
+  const n = step.uri === uri ? step.n : 0;
   const src = SOURCES_BY_ID[sourceId];
   const color = sourceColor(src);
-  const showImage = uri && failed !== uri;
+  const shown = uri && n < 2 ? (n === 0 ? resized(uri, !!big) : uri) : null;
 
   return (
     <View style={[styles.box, { backgroundColor: color }, style, dimmed && styles.dimmed]}>
-      {showImage ? (
+      {shown ? (
         <Image
-          source={{ uri }}
+          source={{ uri: shown }}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           transition={180}
-          recyclingKey={uri}
+          recyclingKey={shown}
           cachePolicy="memory-disk"
-          onError={() => setFailed(uri)}
+          onError={() => setStep({ uri, n: n + 1 })}
         />
       ) : (
         <>

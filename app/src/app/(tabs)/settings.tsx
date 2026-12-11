@@ -7,6 +7,7 @@ import { UpdateBanner } from '../../components/Banners';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { tap } from '../../lib/actions';
 import { clearArticles, countArticles } from '../../lib/db';
+import { clearImageCache } from '../../lib/images';
 import { apiBase, updateSettings, useSettings, type CardStyle, type ThemePref } from '../../lib/settings';
 import { useStore } from '../../lib/store';
 import { syncNow, syncStore, testApi } from '../../lib/sync';
@@ -279,13 +280,13 @@ export default function SettingsScreen() {
           label="Vider le cache"
           hint={cached !== null ? `${cached} articles enregistrés sur le téléphone` : undefined}
           onPress={() =>
-            Alert.alert('Vider le cache ?', 'Les articles enregistrés sur le téléphone seront rechargés depuis le serveur.', [
+            Alert.alert('Vider le cache ?', 'Les articles et les images enregistrés sur le téléphone seront rechargés depuis le serveur.', [
               { text: 'Annuler', style: 'cancel' },
               {
                 text: 'Vider',
                 style: 'destructive',
                 onPress: async () => {
-                  await clearArticles();
+                  await Promise.all([clearArticles(), clearImageCache()]);
                   setCached(0);
                   void syncNow();
                 },
