@@ -1,5 +1,3 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { ComponentProps } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { tap } from '../lib/actions';
@@ -7,9 +5,10 @@ import { enableDigestNotifications } from '../lib/notifications';
 import { enableUrgentAlerts, pushAvailable } from '../lib/push';
 import { updateSettings, useSettings } from '../lib/settings';
 import { installUpdate, useUpdate } from '../lib/updates';
+import { hoverProps } from '../lib/web';
 import { useTheme } from '../theme';
+import { Icon, type IconName } from './Icon';
 
-type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 function Banner({ icon, title, text, primary, secondary }: {
   icon: IconName;
@@ -22,17 +21,17 @@ function Banner({ icon, title, text, primary, secondary }: {
   return (
     <View style={[styles.card, { backgroundColor: t.accentSoft }]}>
       <View style={styles.row}>
-        <MaterialCommunityIcons name={icon} size={22} color={t.accent} />
+        <Icon name={icon} size={22} color={t.accent} />
         <Text style={[styles.title, { color: t.text }]}>{title}</Text>
       </View>
       <Text style={[styles.text, { color: t.textMuted }]}>{text}</Text>
       <View style={styles.actions}>
         {secondary ? (
-          <Pressable onPress={secondary.onPress} style={styles.btnGhost} hitSlop={6}>
+          <Pressable {...hoverProps} onPress={secondary.onPress} style={styles.btnGhost} hitSlop={6}>
             <Text style={[styles.btnGhostText, { color: t.textMuted }]}>{secondary.label}</Text>
           </Pressable>
         ) : null}
-        <Pressable onPress={primary.onPress} style={[styles.btn, { backgroundColor: t.accent }]}>
+        <Pressable {...hoverProps} onPress={primary.onPress} style={[styles.btn, { backgroundColor: t.accent }]}>
           <Text style={[styles.btnText, { color: t.onAccent }]}>{primary.label}</Text>
         </Pressable>
       </View>

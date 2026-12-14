@@ -154,6 +154,9 @@ function bestFromSrcset(srcset: string | undefined): string | null {
   return best;
 }
 
+/** Adresse web absolue (http ou https). */
+export const isWebUrl = (u: string) => /^https?:\/\/[^\s]+$/i.test(u.trim());
+
 function pickLink(block: string, atom: boolean): string | null {
   if (atom) {
     let fallback: string | null = null;
@@ -236,7 +239,8 @@ export function parseFeed(xml: string, maxItems = MAX_ITEMS): FeedItem[] {
     const summaryText = sumRaw ? toText(sumRaw) : '';
     // Posts de réseaux sociaux (Bluesky, Mastodon) : pas de titre, le début du texte en tient lieu
     if (!title && summaryText) title = truncate(summaryText, TITLE_FROM_TEXT_MAX);
-    if (!url || !title) continue;
+    // Lien web obligatoire : un lien « javascript: » ou « data: » d'un flux ne doit jamais être ouvert
+    if (!url || !isWebUrl(url) || !title) continue;
     const summary =
       summaryText && summaryText !== title && !(title.endsWith('…') && summaryText.length <= TITLE_FROM_TEXT_MAX + 40)
         ? truncate(summaryText, SUMMARY_MAX)
@@ -249,7 +253,8 @@ export function parseFeed(xml: string, maxItems = MAX_ITEMS): FeedItem[] {
 
     const publishedAt = parseDate(firstContent(b, ['pubDate', 'dc:date', 'published', 'updated', 'a10:updated']));
 
-    items.push({ url, title, summary, image: pickImage(b), author: author || null, publishedAt });
+    const image = pickImage(b);
+    items.push({ url, title, summary, image: image && isWebUrl(image) ? image : null, author: author || null, publishedAt });
   }
   return items;
 }

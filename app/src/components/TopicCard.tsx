@@ -1,4 +1,3 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { memo, useState } from 'react';
 import { LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -6,7 +5,9 @@ import { articleMenu, openArticle, tap } from '../lib/actions';
 import { toArticle, type DigestArticle, type DigestTopic } from '../lib/digest';
 import { SOURCES_BY_ID, sourceColor } from '../lib/sources';
 import { relativeTime } from '../lib/time';
+import { articleLinkProps, hoverProps } from '../lib/web';
 import { useTheme } from '../theme';
+import { Icon } from './Icon';
 import { SpectrumBar } from './SpectrumBar';
 
 interface Props {
@@ -22,8 +23,11 @@ function ArticleLine({ a, now }: { a: DigestArticle; now: number }) {
   const src = SOURCES_BY_ID[a.source];
   return (
     <Pressable
-      onPress={() => void openArticle(toArticle(a), t.surface)}
-      onLongPress={() => articleMenu(toArticle(a))}
+      {...articleLinkProps(
+        a.url,
+        () => void openArticle(toArticle(a), t.surface),
+        () => articleMenu(toArticle(a)),
+      )}
       android_ripple={{ color: t.border }}
       style={styles.line}
     >
@@ -37,7 +41,7 @@ function ArticleLine({ a, now }: { a: DigestArticle; now: number }) {
           {a.title}
         </Text>
       </View>
-      <MaterialCommunityIcons name="chevron-right" size={20} color={t.textFaint} />
+      <Icon name="chevron-right" size={20} color={t.textFaint} />
     </Pressable>
   );
 }
@@ -83,7 +87,7 @@ export const TopicCard = memo(function TopicCard({ index, topic, articles, showS
       {showSpectrum && sourceIds.length > 0 ? <SpectrumBar sourceIds={sourceIds} /> : null}
 
       {list.length > 0 ? (
-        <Pressable onPress={toggle} style={[styles.sources, { borderTopColor: t.border }]} hitSlop={6}>
+        <Pressable {...hoverProps} onPress={toggle} style={[styles.sources, { borderTopColor: t.border }]} hitSlop={6}>
           <View style={styles.dots}>
             {sourceIds.slice(0, 5).map((id) => (
               <View key={id} style={[styles.dot, { backgroundColor: sourceColor(SOURCES_BY_ID[id]), borderColor: t.surface }]} />
@@ -95,7 +99,7 @@ export const TopicCard = memo(function TopicCard({ index, topic, articles, showS
           <Text style={[styles.more, { color: t.accent }]}>
             {open ? 'Masquer' : `${list.length} article${list.length > 1 ? 's' : ''}`}
           </Text>
-          <MaterialCommunityIcons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={t.accent} />
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={t.accent} />
         </Pressable>
       ) : null}
 

@@ -1,24 +1,29 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useEffect, type ComponentProps } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { useEffect, useState } from 'react';
+import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { hoverProps } from '../lib/web';
 import { useTheme } from '../theme';
-
-type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+import { Icon, type IconName } from './Icon';
 
 /** Cartes fantômes animées pendant le premier chargement. */
 export function Skeleton() {
   const t = useTheme();
-  const o = useSharedValue(0.5);
+  const [opacity] = useState(() => new Animated.Value(0.5));
   useEffect(() => {
-    o.value = withRepeat(withTiming(1, { duration: 800 }), -1, true);
-  }, [o]);
-  const pulse = useAnimatedStyle(() => ({ opacity: o.value }));
+    const native = Platform.OS !== 'web';
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 1, duration: 800, useNativeDriver: native }),
+        Animated.timing(opacity, { toValue: 0.5, duration: 800, useNativeDriver: native }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [opacity]);
   const block = (style: object) => <View style={[{ backgroundColor: t.surfaceAlt, borderRadius: 8 }, style]} />;
 
   return (
-    <Animated.View style={pulse}>
+    <Animated.View style={{ opacity }}>
       <View style={[styles.card, { backgroundColor: t.surface }]}>
         {block({ height: 190, borderRadius: 0 })}
         <View style={styles.pad}>
@@ -53,12 +58,12 @@ export function EmptyState({ icon, title, message, action }: EmptyProps) {
   return (
     <View style={styles.empty}>
       <View style={[styles.iconWrap, { backgroundColor: t.accentSoft }]}>
-        <MaterialCommunityIcons name={icon} size={34} color={t.accent} />
+        <Icon name={icon} size={34} color={t.accent} />
       </View>
       <Text style={[styles.emptyTitle, { color: t.text, fontSize: t.fs(18) }]}>{title}</Text>
       {message ? <Text style={[styles.emptyMsg, { color: t.textMuted, fontSize: t.fs(14.5) }]}>{message}</Text> : null}
       {action ? (
-        <Pressable onPress={action.onPress} style={[styles.btn, { backgroundColor: t.accent }]}>
+        <Pressable {...hoverProps} onPress={action.onPress} style={[styles.btn, { backgroundColor: t.accent }]}>
           <Text style={[styles.btnText, { color: t.onAccent }]}>{action.label}</Text>
         </Pressable>
       ) : null}

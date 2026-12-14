@@ -25,15 +25,13 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
-    "react-native-gesture-handler": "~3.3.0",
-    "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
-    "react-native-web": "^0.21.4",
-    "react-native-worklets": "0.13.0"
+    "react-native-web": "^0.21.4"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "subset-font": "^2.10.0",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -42,7 +40,8 @@
     "doctor": "npx expo-doctor",
     "web": "expo start --web",
     "web:build": "expo export --platform web",
-    "web:deploy": "expo export --platform web && node ../worker/node_modules/wrangler/bin/wrangler.js deploy --config wrangler.jsonc"
+    "web:deploy": "expo export --platform web && node ../worker/node_modules/wrangler/bin/wrangler.js deploy --config wrangler.jsonc",
+    "icons": "node scripts/icons.mjs"
   },
   "private": true
 }

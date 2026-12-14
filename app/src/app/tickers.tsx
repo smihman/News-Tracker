@@ -1,7 +1,7 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
+import { Icon } from '../components/Icon';
 import { tap } from '../lib/actions';
 import { setTickerAlertsTask } from '../lib/background';
 import { ensureNotificationPermission } from '../lib/notifications';
@@ -83,7 +83,7 @@ export default function TickersScreen() {
           Le nom sert à trouver les articles qui parlent de l'entreprise : indiquez-le tel qu'il apparaît dans la presse.
         </Text>
         <Pressable onPress={() => add(symbol, name)} style={[styles.addBtn, { backgroundColor: t.accent }]}>
-          <MaterialCommunityIcons name="plus" size={20} color={t.onAccent} />
+          <Icon name="plus" size={20} color={t.onAccent} />
           <Text style={[styles.addText, { color: t.onAccent }]}>Ajouter</Text>
         </Pressable>
         {suggestions.length ? (
@@ -114,7 +114,7 @@ export default function TickersScreen() {
                 {x.name || '—'}
               </Text>
               <Pressable onPress={() => remove(x.symbol)} hitSlop={10} accessibilityLabel={`Retirer ${x.symbol}`}>
-                <MaterialCommunityIcons name="close-circle-outline" size={22} color={t.textFaint} />
+                <Icon name="close-circle-outline" size={22} color={t.textFaint} />
               </Pressable>
             </View>
           ))
@@ -122,7 +122,7 @@ export default function TickersScreen() {
       </View>
 
       <View style={[styles.card, styles.alertRow, { backgroundColor: t.surface }]}>
-        <MaterialCommunityIcons name="bell-ring-outline" size={22} color={t.accent} />
+        <Icon name="bell-ring-outline" size={22} color={t.accent} />
         <View style={styles.flex}>
           <Text style={[styles.label, { color: t.text, marginBottom: 2 }]}>Alerte si actu importante</Text>
           <Text style={[styles.hint, { color: t.textMuted, marginTop: 0 }]}>

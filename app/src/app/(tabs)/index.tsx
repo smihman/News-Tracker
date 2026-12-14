@@ -11,6 +11,7 @@ import { useDigest, type DigestListItem, type Edition } from '../../lib/digest';
 import { syncIfStale } from '../../lib/sync';
 import { longDate, useNow } from '../../lib/time';
 import { checkForUpdate } from '../../lib/updates';
+import { hoverProps } from '../../lib/web';
 import { useTheme } from '../../theme';
 
 const PERIODS: { edition: Edition; label: string; at: string }[] = [
@@ -86,7 +87,7 @@ export default function EssentielScreen() {
             const item = byEdition(p.edition);
             const active = !!item && current === p.edition && !!data && item.id === data.digest.id;
             return (
-              <Pressable
+              <Pressable {...hoverProps}
                 key={p.edition}
                 disabled={!item}
                 onPress={() => {

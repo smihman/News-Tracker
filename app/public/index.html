@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Kiosque · l'actualité résumée</title>
+    <meta name="description" content="L'actualité française et internationale résumée : l'essentiel du matin, du midi et du soir, et toute la journée heure par heure, avec les sources de chaque info." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F6F6F8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0D0D10" media="(prefers-color-scheme: dark)" />
+
+    <!-- Installation sur l'écran d'accueil (Android, iPhone, ordinateur) -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Kiosque" />
+
+    <!-- Aperçu du lien quand on le partage (WhatsApp, Messages, Signal…) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Kiosque" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:title" content="Kiosque · l'actualité résumée" />
+    <meta property="og:description" content="L'essentiel du matin, du midi et du soir, et toute la journée heure par heure, avec les sources de chaque info." />
+    <meta property="og:image" content="https://kiosque.smihman.workers.dev/icon-512.png" />
+    <meta name="twitter:card" content="summary" />
+
+    <!-- Connexions préparées : l'API des actualités et le service d'images allégées -->
+    <link rel="preconnect" href="https://news-worker.smihman.workers.dev" crossorigin />
+    <link rel="preconnect" href="https://wsrv.nl" />
+
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #f6f6f8;
+        -webkit-text-size-adjust: 100%;
+        -webkit-tap-highlight-color: transparent;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #0d0d10;
+        }
+      }
+      #root {
+        display: flex;
+        flex: 1;
+        height: 100%;
+        height: 100dvh;
+      }
+      /* Survol à la souris des éléments cliquables (data-hover posé par l'app) */
+      [data-hover] {
+        transition: filter 0.15s ease;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        [data-hover]:hover {
+          filter: brightness(0.965);
+        }
+      }
+      @media (hover: hover) and (pointer: fine) and (prefers-color-scheme: dark) {
+        [data-hover]:hover {
+          filter: brightness(1.18);
+        }
+      }
+      /* Navigation au clavier : repère visible */
+      :focus-visible {
+        outline: 2px solid #4f46e5;
+        outline-offset: 2px;
+      }
+      ::selection {
+        background: rgba(79, 70, 229, 0.25);
+      }
+      @media (prefers-color-scheme: dark) {
+        :focus-visible {
+          outline-color: #a5b4fc;
+        }
+        ::selection {
+          background: rgba(165, 180, 252, 0.3);
+        }
+      }
+      /* Barres de défilement discrètes sur ordinateur */
+      * {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(128, 128, 140, 0.35) transparent;
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript>Kiosque a besoin de JavaScript pour afficher l'actualité.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

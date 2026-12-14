@@ -93,3 +93,15 @@ test('Dates avec fuseau abrégé et entités numériques', () => {
   assert.equal(parseDate('pas une date'), null);
   assert.equal(decodeEntities('&#x00E9;t&eacute; &laquo;ok&raquo;'), 'été «ok»');
 });
+
+test('Sécurité : liens et images non web (javascript:, data:) ignorés', () => {
+  const xml = `<feed xmlns="http://www.w3.org/2005/Atom">
+    <entry><title>Piège</title><link href="javascript:alert(1)"/></entry>
+    <entry><title>Image piégée</title><link href="https://exemple.fr/ok"/>
+      <media:thumbnail url="javascript:alert(2)"/></entry>
+  </feed>`;
+  const items = parseFeed(xml);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].url, 'https://exemple.fr/ok');
+  assert.equal(items[0].image, null);
+});

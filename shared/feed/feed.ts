@@ -157,7 +157,9 @@ export async function fetchOgImage(pageUrl: string, timeoutMs = 8000): Promise<s
     const v = c && (c[1] ?? c[2]);
     if (!v) continue;
     try {
-      return new URL(v.replace(/&amp;/g, '&'), res.url || pageUrl).toString();
+      const img = new URL(v.replace(/&amp;/g, '&'), res.url || pageUrl);
+      // Seulement des images web (jamais javascript:, data:…)
+      if (img.protocol === 'https:' || img.protocol === 'http:') return img.toString();
     } catch {
       /* URL invalide : on essaie la suivante */
     }

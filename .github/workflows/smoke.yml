@@ -40,7 +40,7 @@ jobs:
       - name: APK de test x86_64 du build
         if: github.event_name == 'workflow_run'
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: kiosque-x86_64-test
           path: apk-x86

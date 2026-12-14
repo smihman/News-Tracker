@@ -12,13 +12,62 @@ const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Max-Age': '86400',
 };
 
-function json(data: unknown, status = 200, extra: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(data), {
+// L'API ne sert que du JSON : rien à exécuter ni à afficher dans une page
+const SECURITY: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+};
+
+function respond(body: string, status: number, extra: Record<string, string>): Response {
+  return new Response(body, {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...extra },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...SECURITY, ...extra },
   });
+}
+
+function json(data: unknown, status = 200, extra: Record<string, string> = {}): Response {
+  return respond(JSON.stringify(data), status, extra);
+}
+
+/**
+ * Petit cache en mémoire (par instance du Worker) pour les lectures publiques les plus demandées :
+ * avec le site web, plusieurs visiteurs lisent les mêmes données ; la base n'est relue qu'à l'expiration.
+ * (L'API de cache de Cloudflare n'est pas disponible sur les adresses workers.dev.)
+ */
+const memo = new Map<string, { at: number; body: string }>();
+const MEMO_MAX = 32;
+
+async function cachedJson(
+  key: string,
+  ttlMs: number,
+  headers: Record<string, string>,
+  load: () => Promise<unknown | null>,
+): Promise<Response> {
+  const now = Date.now();
+  const hit = memo.get(key);
+  if (hit && now - hit.at < ttlMs) return respond(hit.body, 200, headers);
+  const data = await load();
+  if (data === null) return json({ error: 'introuvable' }, 404);
+  const body = JSON.stringify(data);
+  memo.delete(key);
+  if (memo.size >= MEMO_MAX) memo.delete(memo.keys().next().value!);
+  if (body.length < 2_000_000) memo.set(key, { at: now, body });
+  return respond(body, 200, headers);
+}
+
+/** Jeton d'administration comparé en temps constant (via empreintes SHA-256 de même longueur). */
+async function isAdmin(req: Request, env: Env): Promise<boolean> {
+  if (!env.ADMIN_TOKEN) return false;
+  const enc = new TextEncoder();
+  const [given, expected] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(req.headers.get('Authorization') ?? '')),
+    crypto.subtle.digest('SHA-256', enc.encode(`Bearer ${env.ADMIN_TOKEN}`)),
+  ]);
+  return crypto.subtle.timingSafeEqual(given, expected);
 }
 
 interface ArticleRow {
@@ -43,7 +92,7 @@ interface StatusRow {
   consecutive_errors: number | null;
 }
 
-async function listArticles(env: Env, url: URL): Promise<Response> {
+async function listArticles(env: Env, url: URL) {
   const p = url.searchParams;
   const where: string[] = [];
   const params: (string | number)[] = [];
@@ -75,9 +124,10 @@ async function listArticles(env: Env, url: URL): Promise<Response> {
     params.push(since);
   }
 
-  const q = p.get('q')?.trim();
+  // Recherche : 80 caractères au plus ; % et _ perdent leur rôle de joker
+  const q = p.get('q')?.trim().slice(0, 80).replace(/[%_\\]/g, (c) => `\\${c}`);
   if (q) {
-    where.push('(title LIKE ? OR summary LIKE ?)');
+    where.push("(title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\')");
     params.push(`%${q}%`, `%${q}%`);
   }
 
@@ -101,10 +151,10 @@ async function listArticles(env: Env, url: URL): Promise<Response> {
   }));
   const last = results[results.length - 1];
   const nextCursor = results.length === limit && last ? `${last.published_at}_${last.id}` : null;
-  return json({ articles, nextCursor }, 200, { 'Cache-Control': 'public, max-age=60' });
+  return { articles, nextCursor };
 }
 
-async function listSources(env: Env): Promise<Response> {
+async function listSources(env: Env) {
   const { results } = await env.DB.prepare(
     `SELECT source_id, last_fetch, last_ok, last_status, last_error, item_count, new_count, consecutive_errors FROM feed_status`,
   ).all<StatusRow>();
@@ -127,11 +177,11 @@ async function listSources(env: Env): Promise<Response> {
         : null,
     };
   });
-  return json({ sources }, 200, { 'Cache-Control': 'public, max-age=300' });
+  return { sources };
 }
 
 export default {
-  async fetch(req, env, ctx): Promise<Response> {
+  async fetch(req, env): Promise<Response> {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
@@ -139,23 +189,34 @@ export default {
       if (req.method === 'GET' && url.pathname === '/') {
         return json({ name: 'news-worker', endpoints: ['/sources', '/articles', '/digest?kind=general|finance', '/digests', '/usage?days=7', '/tickers/brief?t=NVDA:Nvidia', '/hourly?day=hier', '/alerts'] });
       }
-      if (req.method === 'GET' && url.pathname === '/sources') return await listSources(env);
-      if (req.method === 'GET' && url.pathname === '/articles') return await listArticles(env, url);
+      if (req.method === 'GET' && url.pathname === '/sources') {
+        return await cachedJson('sources', 60_000, { 'Cache-Control': 'public, max-age=300' }, () => listSources(env));
+      }
+      if (req.method === 'GET' && url.pathname === '/articles') {
+        return await cachedJson(`articles${url.search}`, 30_000, { 'Cache-Control': 'public, max-age=60' }, () => listArticles(env, url));
+      }
 
       const kind: DigestKind = url.searchParams.get('kind') === 'finance' ? 'finance' : 'general';
       if (req.method === 'GET' && url.pathname === '/digest') {
-        const d = await readDigest(env, kind, url.searchParams.get('id'));
-        return d ? json(d, 200, { 'Cache-Control': 'public, max-age=120' }) : json({ error: 'aucun digest' }, 404);
+        const id = url.searchParams.get('id');
+        return await cachedJson(`digest:${kind}:${id ?? ''}`, 60_000, { 'Cache-Control': 'public, max-age=120' }, () =>
+          readDigest(env, kind, id),
+        );
       }
       // Onglet « Aujourd'hui » : ?day=AAAA-MM-JJ (défaut : aujourd'hui, heure de Paris) ou ?day=hier
       if (req.method === 'GET' && url.pathname === '/hourly') {
         const now = Date.now();
         const p = url.searchParams.get('day');
         const day = p === 'hier' ? previousDay(parisDay(now)) : p && /^\d{4}-\d{2}-\d{2}$/.test(p) ? p : parisDay(now);
-        return json(await readHourly(env, day, now), 200, { 'Cache-Control': 'public, max-age=60' });
+        // Journée en cours : 30 s (rapport et infos en direct) ; jour passé : 10 min
+        const today = day === parisDay(now);
+        return await cachedJson(`hourly:${day}`, today ? 30_000 : 600_000, { 'Cache-Control': `public, max-age=${today ? 60 : 600}` }, () =>
+          readHourly(env, day, now),
+        );
       }
+      const authorized = url.pathname.startsWith('/admin/') && (await isAdmin(req, env));
       if (req.method === 'POST' && url.pathname === '/admin/hour') {
-        if (!env.ADMIN_TOKEN || req.headers.get('Authorization') !== `Bearer ${env.ADMIN_TOKEN}`) return json({ error: 'unauthorized' }, 401);
+        if (!authorized) return json({ error: 'unauthorized' }, 401);
         const now = Date.now();
         const day = url.searchParams.get('day') ?? parisDay(now);
         const hour = Number(url.searchParams.get('hour'));
@@ -169,18 +230,22 @@ export default {
       }
       if (req.method === 'GET' && url.pathname === '/digests') {
         const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 9, 1), 30);
-        return json({ digests: await listDigests(env, kind, limit) }, 200, { 'Cache-Control': 'public, max-age=120' });
+        return await cachedJson(`digests:${kind}:${limit}`, 60_000, { 'Cache-Control': 'public, max-age=120' }, async () => ({
+          digests: await listDigests(env, kind, limit),
+        }));
       }
 
       // Alertes info urgentes : dernières alertes, et inscription du téléphone (jeton Firebase)
       if (req.method === 'GET' && url.pathname === '/alerts') {
-        return json({ alerts: await listAlerts(env, Date.now()) }, 200, { 'Cache-Control': 'public, max-age=60' });
+        return await cachedJson('alerts', 30_000, { 'Cache-Control': 'public, max-age=60' }, async () => ({
+          alerts: await listAlerts(env, Date.now()),
+        }));
       }
       if (req.method === 'POST' && (url.pathname === '/push/register' || url.pathname === '/push/unregister')) {
         const body = (await req.json().catch(() => ({}))) as { token?: unknown };
         if (!validToken(body.token)) return json({ error: 'jeton invalide' }, 400);
-        if (url.pathname === '/push/register') await registerDevice(env, body.token, Date.now());
-        else await unregisterDevice(env, body.token);
+        if (url.pathname === '/push/unregister') await unregisterDevice(env, body.token);
+        else if (!(await registerDevice(env, body.token, Date.now()))) return json({ error: 'jeton refusé' }, 403);
         return json({ ok: true });
       }
 
@@ -190,7 +255,6 @@ export default {
         return json(await tickerBrief(env, tickers, Date.now()), 200, { 'Cache-Control': 'private, max-age=60' });
       }
 
-      const authorized = !!env.ADMIN_TOKEN && req.headers.get('Authorization') === `Bearer ${env.ADMIN_TOKEN}`;
       if (req.method === 'POST' && url.pathname === '/admin/tickers') {
         if (!authorized) return json({ error: 'unauthorized' }, 401);
         return json(await tickerBrief(env, parseTickers(url.searchParams.get('t')), Date.now(), true));

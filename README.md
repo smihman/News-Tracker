@@ -8,7 +8,7 @@ shared/sources.json   liste des médias (bord, groupe, accès payant, options)
 shared/feed/          parseur RSS/Atom commun au Worker et à l'app
 worker/               Cloudflare Worker : cron → flux RSS → D1 → API JSON + digests IA (Workers AI)
 app/                  application Expo / React Native (Android)
-.github/workflows/    android.yml : APK publié en Release · worker.yml : tests + déploiement du Worker
+.github/workflows/    android.yml : APK publié en Release · worker.yml : tests + déploiement du Worker · web.yml : site web
 ```
 
 ## L'app
@@ -33,6 +33,13 @@ C'est le même code que l'app (export web Expo) : quelques modules ont une varia
 (articles gardés en mémoire, réglages dans le navigateur, pas de notifications ni de tâches de fond).
 Les fichiers sont servis gratuitement par Cloudflare (Worker `kiosque` sans code ni cron, `app/wrangler.jsonc`).
 
+- **Téléphone** : onglets en bas, comme dans l'app ; « Ajouter à l'écran d'accueil » l'installe comme une app.
+- **Ordinateur** (≥ 900 px) : onglets dans une barre latérale, colonne de lecture centrée, survol à la souris,
+  molette sur les filtres horizontaux ; les articles sont de vrais liens (clic du milieu, nouvel onglet).
+- `app/public/` : page HTML (titre, aperçu du lien partagé, couleurs clair/sombre), manifeste d'installation,
+  icônes, et `_headers` : en-têtes de sécurité (CSP stricte, anti-iframe…) et cache d'un an des fichiers à empreinte.
+  Si l'adresse de l'API change (variable `API_URL`), la reporter dans `connect-src` de `app/public/_headers`.
+
 ```bash
 cd app
 npm run web          # aperçu local dans le navigateur
@@ -40,6 +47,12 @@ npm run web:deploy   # export web + publication
 ```
 
 Avec le secret `CLOUDFLARE_API_TOKEN`, le site est republié automatiquement à chaque push (workflow *Site web*).
+
+### Icônes
+
+Les icônes viennent d'une police réduite aux seuls pictogrammes utilisés (5 Ko au lieu de 1,3 Mo).
+Pour en ajouter un : ajouter son nom ([Material Design Icons](https://pictogrammers.com/library/mdi/))
+dans `app/scripts/icons.mjs`, puis `cd app && npm run icons`.
 
 ## Configuration du dépôt GitHub
 
@@ -80,6 +93,15 @@ npm run deploy                   # déploiement manuel (sinon : GitHub Actions)
 | `POST /push/register` · `POST /push/unregister` | Inscription d'un téléphone aux alertes (`{"token": "<jeton Firebase>"}`) |
 | `POST /admin/refresh[?source=id]` · `POST /admin/digest?kind=…` | Actions manuelles (`Authorization: Bearer <ADMIN_TOKEN>`) |
 | `POST /admin/alerts[?hours=12]` · `POST /admin/push-test` | Examen à blanc des sujets en cours · notification d'essai |
+
+### Sécurité et sobriété
+
+- API publique en lecture seule ; les routes `/admin/*` exigent `ADMIN_TOKEN` (comparaison en temps constant).
+- En-têtes de sécurité sur toutes les réponses (`nosniff`, aucun référent, CSP `default-src 'none'`).
+- Réponses gardées quelques secondes en mémoire (10 min pour les jours passés) : moins de lectures D1.
+- Seuls les liens et images `http(s)` des flux sont conservés (jamais `javascript:` ni `data:`).
+- Recherche bornée à 80 caractères, jokers SQL neutralisés.
+- Jetons push vérifiés auprès de Firebase avant inscription, 30 téléphones au plus.
 
 ### Alertes info urgentes
 

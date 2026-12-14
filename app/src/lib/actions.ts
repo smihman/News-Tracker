@@ -1,7 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
-import { Alert, Linking, Share } from 'react-native';
+import { Alert, Linking, Platform, Share } from 'react-native';
 
+import { isWebUrl } from '../../../shared/feed/parser.ts';
 import type { Article } from './db';
 import { settingsStore, updateSettings } from './settings';
 import { SOURCES_BY_ID } from './sources';
@@ -12,6 +13,12 @@ export function openArticle(a: Article, toolbarColor: string) {
 
 /** Ouvre une page dans l'onglet de navigateur intégré (Custom Tab), sinon dans le navigateur. */
 export async function openLink(url: string, toolbarColor: string) {
+  if (!isWebUrl(url)) return;
+  if (Platform.OS === 'web') {
+    // Nouvel onglet isolé de la page (la page ouverte ne peut pas rediriger le site)
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
   try {
     await WebBrowser.openBrowserAsync(url, {
       toolbarColor,

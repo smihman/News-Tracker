@@ -2,21 +2,21 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
-import { Platform, View } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { View } from 'react-native';
 
 import { setTickerAlertsTask } from '../lib/background';
 import { cleanImageCacheIfDue } from '../lib/images';
+import { CONTENT_MAX, SIDEBAR, useWide } from '../lib/layout';
 import { listenNotificationTaps } from '../lib/launch';
 import { restoreDigestNotifications } from '../lib/notifications';
 import { restoreUrgentAlerts } from '../lib/push';
 import { settingsStore } from '../lib/settings';
+import { WEB } from '../lib/web';
 import { useTheme } from '../theme';
-
-const WEB = Platform.OS === 'web';
 
 export default function RootLayout() {
   const t = useTheme();
+  const wide = useWide();
 
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(t.bg);
@@ -46,16 +46,16 @@ export default function RootLayout() {
   });
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
       <StatusBar style={t.dark ? 'light' : 'dark'} />
-      {/* Site web sur grand écran : une colonne centrée, comme l'app */}
-      <View style={WEB ? { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' } : { flex: 1 }}>
+      {/* Site web : une colonne centrée (avec la barre latérale des onglets sur grand écran) */}
+      <View style={WEB ? { flex: 1, width: '100%', maxWidth: CONTENT_MAX + (wide ? SIDEBAR : 0), alignSelf: 'center' } : { flex: 1 }}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="sources" options={header('Médias suivis')} />
           <Stack.Screen name="tickers" options={header('Mes actions')} />
         </Stack>
       </View>
-    </GestureHandlerRootView>
+    </View>
   );
 }

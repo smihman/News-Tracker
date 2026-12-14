@@ -1,10 +1,12 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useRef, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type ScrollView } from 'react-native';
 
 import { tap } from '../lib/actions';
 import { BASE_FILTERS, GENERAL_SOURCES, spectreColor, type FilterKey } from '../lib/sources';
+import { hoverProps } from '../lib/web';
 import { useTheme } from '../theme';
+import { HScroll } from './HScroll';
+import { Icon } from './Icon';
 
 interface Props {
   value: FilterKey;
@@ -24,7 +26,7 @@ export function FilterChips({ value, onChange, enabled }: Props) {
   const chip = (key: FilterKey, label: string, color?: string, closable?: boolean) => {
     const active = value === key;
     return (
-      <Pressable
+      <Pressable {...hoverProps}
         key={key}
         onPress={() => {
           tap();
@@ -36,7 +38,7 @@ export function FilterChips({ value, onChange, enabled }: Props) {
       >
         {color ? <View style={[styles.dot, { backgroundColor: color }]} /> : null}
         <Text style={[styles.label, { color: active ? t.onAccent : t.text, fontSize: t.fs(13.5) }]}>{label}</Text>
-        {closable && active ? <MaterialCommunityIcons name="close" size={15} color={t.onAccent} style={styles.close} /> : null}
+        {closable && active ? <Icon name="close" size={15} color={t.onAccent} style={styles.close} /> : null}
       </Pressable>
     );
   };
@@ -45,18 +47,12 @@ export function FilterChips({ value, onChange, enabled }: Props) {
   const others = GENERAL_SOURCES.filter((s) => enabled.includes(s.id) && s.id !== selectedSource?.id);
 
   return (
-    <ScrollView
-      ref={scroll}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.row}
-      keyboardShouldPersistTaps="handled"
-    >
+    <HScroll ref={scroll} contentContainerStyle={styles.row} keyboardShouldPersistTaps="handled">
       {selectedSource ? chip(`source:${selectedSource.id}`, selectedSource.name, spectreColor(selectedSource.spectre), true) : null}
       {BASE_FILTERS.map((f) => chip(f.key, f.label))}
       <View style={[styles.sep, { backgroundColor: t.border }]} />
       {others.map((s) => chip(`source:${s.id}`, s.name, spectreColor(s.spectre)))}
-    </ScrollView>
+    </HScroll>
   );
 }
 

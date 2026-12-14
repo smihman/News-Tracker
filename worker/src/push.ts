@@ -129,7 +129,34 @@ export async function sendPush(env: PushEnv, msg: PushMessage): Promise<PushResu
   return { devices: results.length, sent: outcomes.filter((o) => o === 'ok').length, removed: gone.length };
 }
 
-export async function registerDevice(env: PushEnv, token: string, now: number): Promise<void> {
+/**
+ * Vérifie auprès de Firebase qu'un jeton appartient bien à l'app (envoi « à blanc », rien n'est remis) :
+ * seuls de vrais téléphones Kiosque peuvent s'inscrire. En cas de panne de Google, on accepte.
+ */
+async function isAppToken(env: PushEnv, token: string): Promise<boolean> {
+  const sa = serviceAccount(env);
+  if (!sa) return true;
+  try {
+    const auth = await accessToken(sa, Date.now());
+    const r = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ validate_only: true, message: { token, data: { check: '1' } } }),
+    });
+    if (r.ok) return true;
+    // Refus seulement pour un jeton invalide, périmé ou d'une autre app ; tout autre souci
+    // (quota, panne, droits du compte de service) ne doit pas bloquer les vrais téléphones.
+    const text = await r.text();
+    return !(r.status === 404 || /UNREGISTERED|SENDER_ID_MISMATCH|not a valid FCM registration token/i.test(text));
+  } catch {
+    return true;
+  }
+}
+
+/** Inscrit un téléphone ; renvoie false si le jeton n'est pas un jeton valide de l'app. */
+export async function registerDevice(env: PushEnv, token: string, now: number): Promise<boolean> {
+  const known = await env.DB.prepare('SELECT 1 AS k FROM push_devices WHERE token = ?').bind(token).first();
+  if (!known && !(await isAppToken(env, token))) return false;
   await env.DB.prepare(
     'INSERT INTO push_devices (token, created_at, last_seen) VALUES (?, ?, ?) ON CONFLICT(token) DO UPDATE SET last_seen = excluded.last_seen',
   )
@@ -141,6 +168,7 @@ export async function registerDevice(env: PushEnv, token: string, now: number): 
   )
     .bind(MAX_DEVICES)
     .run();
+  return true;
 }
 
 export async function unregisterDevice(env: PushEnv, token: string): Promise<void> {

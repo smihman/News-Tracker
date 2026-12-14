@@ -1,15 +1,14 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 
+import { hoverProps } from '../lib/web';
 import { useTheme } from '../theme';
+import { Icon, type IconName } from './Icon';
 
-type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 export function IconButton({ icon, onPress, label }: { icon: IconName; onPress: () => void; label: string }) {
   const t = useTheme();
   return (
-    <Pressable
+    <Pressable {...hoverProps}
       onPress={onPress}
       accessibilityLabel={label}
       accessibilityRole="button"
@@ -17,7 +16,7 @@ export function IconButton({ icon, onPress, label }: { icon: IconName; onPress: 
       android_ripple={{ color: t.border, borderless: true, radius: 24 }}
       style={[styles.btn, { backgroundColor: t.surfaceAlt }]}
     >
-      <MaterialCommunityIcons name={icon} size={22} color={t.text} />
+      <Icon name={icon} size={22} color={t.text} />
     </Pressable>
   );
 }

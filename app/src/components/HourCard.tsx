@@ -1,11 +1,12 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { memo, useState } from 'react';
 import { LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { articleMenu, openArticle, tap } from '../lib/actions';
 import { hourArticle, THEME_COLORS, type HourArticle, type HourBreve, type HourReport, type HourTheme } from '../lib/hourly';
 import { SOURCES_BY_ID, sourceColor } from '../lib/sources';
+import { articleLinkProps, hoverProps } from '../lib/web';
 import { useTheme } from '../theme';
+import { Icon } from './Icon';
 
 const sourceName = (a: HourArticle | undefined) => (a ? (SOURCES_BY_ID[a.source]?.name ?? a.source) : '');
 
@@ -14,8 +15,11 @@ function SourceRow({ article }: { article: HourArticle }) {
   const t = useTheme();
   return (
     <Pressable
-      onPress={() => void openArticle(hourArticle(article), t.surface)}
-      onLongPress={() => articleMenu(hourArticle(article))}
+      {...articleLinkProps(
+        article.url,
+        () => void openArticle(hourArticle(article), t.surface),
+        () => articleMenu(hourArticle(article)),
+      )}
       android_ripple={{ color: t.border }}
       style={styles.source}
     >
@@ -49,7 +53,7 @@ function BreveLine({
   const media = new Set(list.map((a) => a.source)).size;
   return (
     <View>
-      <Pressable
+      <Pressable {...hoverProps}
         disabled={!list.length}
         onPress={() => {
           tap();
@@ -117,7 +121,7 @@ function Theme({ theme, articles }: { theme: HourTheme; articles: Record<string,
       ))}
       {showMinor ? minor.map((b, i) => <BreveLine key={`m${i}`} breve={b} articles={articles} color={color} minor />) : null}
       {minor.length > 0 ? (
-        <Pressable
+        <Pressable {...hoverProps}
           onPress={() => {
             tap();
             LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -133,7 +137,7 @@ function Theme({ theme, articles }: { theme: HourTheme; articles: Record<string,
                 ? `+ ${minor.length} autre${minor.length > 1 ? 's' : ''}`
                 : `${minor.length} info${minor.length > 1 ? 's' : ''} secondaire${minor.length > 1 ? 's' : ''}`}
           </Text>
-          <MaterialCommunityIcons name={showMinor ? 'chevron-up' : 'chevron-down'} size={15} color={t.textFaint} />
+          <Icon name={showMinor ? 'chevron-up' : 'chevron-down'} size={15} color={t.textFaint} />
         </Pressable>
       ) : null}
     </View>
@@ -165,7 +169,7 @@ export const HourCard = memo(function HourCard({
 
   return (
     <View style={[styles.card, { backgroundColor: t.surface }]}>
-      <Pressable onPress={toggle} style={styles.headBlock} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+      <Pressable {...hoverProps} onPress={toggle} style={styles.headBlock} accessibilityRole="button" accessibilityState={{ expanded: open }}>
         <View style={styles.head}>
           <Text style={[styles.hour, { color: t.accent }]}>
             {report.hour} h → {(report.hour + 1) % 24} h
@@ -173,7 +177,7 @@ export const HourCard = memo(function HourCard({
           <Text style={[styles.count, { color: t.textFaint }]}>
             {report.count} info{report.count > 1 ? 's' : ''}
           </Text>
-          <MaterialCommunityIcons name={open ? 'chevron-up' : 'chevron-down'} size={22} color={t.textFaint} />
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={t.textFaint} />
         </View>
         <Text style={[styles.headline, { color: t.text, fontSize: t.fs(15.5), lineHeight: t.fs(22.5) }]}>{report.headline}</Text>
         {!open ? (
@@ -218,7 +222,7 @@ export function PendingCard({ items, since }: { items: HourArticle[]; since: num
         <SourceRow key={a.id} article={a} />
       ))}
       {items.length > VISIBLE ? (
-        <Pressable
+        <Pressable {...hoverProps}
           onPress={() => {
             tap();
             LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -228,7 +232,7 @@ export function PendingCard({ items, since }: { items: HourArticle[]; since: num
           style={styles.more}
         >
           <Text style={[styles.moreText, { color: t.accent }]}>{all ? 'Moins' : `+ ${items.length - VISIBLE} autres`}</Text>
-          <MaterialCommunityIcons name={all ? 'chevron-up' : 'chevron-down'} size={16} color={t.accent} />
+          <Icon name={all ? 'chevron-up' : 'chevron-down'} size={16} color={t.accent} />
         </Pressable>
       ) : null}
     </View>

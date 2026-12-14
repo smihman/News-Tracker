@@ -1,14 +1,14 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 
 import { ArticleRow } from '../../components/ArticleRow';
-import { BriefCard } from '../../components/BriefCard';
 import type { CardVariant } from '../../components/ArticleCard';
+import { BriefCard } from '../../components/BriefCard';
+import { FadeIn } from '../../components/FadeIn';
 import { FilterChips } from '../../components/FilterChips';
+import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { EmptyState, Skeleton } from '../../components/States';
@@ -20,6 +20,7 @@ import { useStore } from '../../lib/store';
 import { syncIfStale, syncNow, syncStore } from '../../lib/sync';
 import { longDate, relativeTime, useDebounced, useNow } from '../../lib/time';
 import { useArticles } from '../../lib/useArticles';
+import { hoverProps } from '../../lib/web';
 import { useTheme } from '../../theme';
 
 export default function FeedScreen() {
@@ -94,7 +95,8 @@ export default function FeedScreen() {
     (a: Article, index: number): CardVariant => {
       if (cardStyle === 'grandes') return 'large';
       if (cardStyle === 'compactes') return 'compact';
-      return index === 0 || (index % 7 === 0 && a.image) ? 'large' : 'compact';
+      // Mixte : une grande carte de temps en temps, seulement si l'article a une image
+      return a.image && index % 7 === 0 ? 'large' : 'compact';
     },
     [cardStyle],
   );
@@ -146,7 +148,7 @@ export default function FeedScreen() {
       >
         {searchOpen ? (
           <View style={[styles.search, { backgroundColor: t.surfaceAlt }]}>
-            <MaterialCommunityIcons name="magnify" size={20} color={t.textMuted} />
+            <Icon name="magnify" size={20} color={t.textMuted} />
             <TextInput
               value={search}
               onChangeText={setSearch}
@@ -195,14 +197,14 @@ export default function FeedScreen() {
       />
 
       {pendingNew > 0 ? (
-        <Animated.View entering={FadeInUp} exiting={FadeOutUp} style={[styles.pillWrap, { top: headerH + 8 }]} pointerEvents="box-none">
-          <Pressable onPress={showNew} style={[styles.pill, { backgroundColor: t.accent }]}>
-            <MaterialCommunityIcons name="arrow-up" size={18} color={t.onAccent} />
+        <FadeIn style={[styles.pillWrap, { top: headerH + 8 }]} pointerEvents="box-none">
+          <Pressable {...hoverProps} onPress={showNew} style={[styles.pill, { backgroundColor: t.accent }]}>
+            <Icon name="arrow-up" size={18} color={t.onAccent} />
             <Text style={[styles.pillText, { color: t.onAccent }]}>
               {pendingNew} nouvel{pendingNew > 1 ? 's' : ''} article{pendingNew > 1 ? 's' : ''}
             </Text>
           </Pressable>
-        </Animated.View>
+        </FadeIn>
       ) : null}
     </View>
   );

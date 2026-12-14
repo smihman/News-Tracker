@@ -1,4 +1,3 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { memo, useState } from 'react';
 import { ActivityIndicator, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -7,7 +6,9 @@ import { openArticle, tap } from '../lib/actions';
 import type { Article } from '../lib/db';
 import { IMPORTANCE_LABEL, IMPORTANCE_ORDER, type Importance, type TickerArticle, type TickerBrief, type TickerItem } from '../lib/tickers';
 import { relativeTime } from '../lib/time';
+import { articleLinkProps } from '../lib/web';
 import { useTheme, type Theme } from '../theme';
+import { Icon } from './Icon';
 
 const toArticle = (a: TickerArticle): Article => ({
   url: a.url,
@@ -34,7 +35,7 @@ function importanceColors(i: Importance, t: Theme): { bg: string; fg: string } {
 function Line({ a, now }: { a: TickerArticle; now: number }) {
   const t = useTheme();
   return (
-    <Pressable onPress={() => void openArticle(toArticle(a), t.surface)} android_ripple={{ color: t.border }} style={styles.line}>
+    <Pressable {...articleLinkProps(a.url, () => void openArticle(toArticle(a), t.surface))} android_ripple={{ color: t.border }} style={styles.line}>
       <View style={styles.flex}>
         <Text style={[styles.lineMeta, { color: t.textMuted, fontSize: t.fs(12) }]}>
           {a.sourceName} · {relativeTime(a.publishedAt, now)}
@@ -43,7 +44,7 @@ function Line({ a, now }: { a: TickerArticle; now: number }) {
           {a.title}
         </Text>
       </View>
-      <MaterialCommunityIcons name="chevron-right" size={20} color={t.textFaint} />
+      <Icon name="chevron-right" size={20} color={t.textFaint} />
     </Pressable>
   );
 }
@@ -64,7 +65,7 @@ export const TickerCard = memo(function TickerCard({ item, now }: { item: Ticker
           {item.name || item.symbol}
         </Text>
         <View style={[styles.badge, { backgroundColor: c.bg }]}>
-          {item.importance === 'haute' ? <MaterialCommunityIcons name="lightning-bolt" size={13} color={c.fg} /> : null}
+          {item.importance === 'haute' ? <Icon name="lightning-bolt" size={13} color={c.fg} /> : null}
           <Text style={[styles.badgeText, { color: c.fg }]}>{IMPORTANCE_LABEL[item.importance]}</Text>
         </View>
       </View>
@@ -91,7 +92,7 @@ export const TickerCard = memo(function TickerCard({ item, now }: { item: Ticker
           <Text style={[styles.toggleText, { color: t.accent }]}>
             {open ? 'Masquer les sources' : `${item.articles.length} source${item.articles.length > 1 ? 's' : ''}`}
           </Text>
-          <MaterialCommunityIcons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={t.accent} />
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={t.accent} />
         </Pressable>
       ) : null}
       {open ? (
@@ -128,14 +129,14 @@ export function TickersSection({
   if (count === 0) {
     return (
       <Pressable onPress={manage} style={[styles.cta, { backgroundColor: t.accentSoft }]}>
-        <MaterialCommunityIcons name="chart-line" size={24} color={t.accent} />
+        <Icon name="chart-line" size={24} color={t.accent} />
         <View style={styles.flex}>
           <Text style={[styles.ctaTitle, { color: t.text }]}>Suivez vos actions</Text>
           <Text style={[styles.ctaText, { color: t.textMuted }]}>
             Ajoutez vos tickers (NVDA, AAPL…) : analyse IA dédiée et alerte en cas d'actu importante.
           </Text>
         </View>
-        <MaterialCommunityIcons name="chevron-right" size={22} color={t.accent} />
+        <Icon name="chevron-right" size={22} color={t.accent} />
       </Pressable>
     );
   }

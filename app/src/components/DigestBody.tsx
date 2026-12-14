@@ -1,9 +1,11 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { tap } from '../lib/actions';
 import { editionShort, editionTitle, type DigestListItem, type DigestPayload } from '../lib/digest';
+import { hoverProps } from '../lib/web';
 import { useTheme } from '../theme';
+import { HScroll } from './HScroll';
+import { Icon } from './Icon';
 import { TopicCard } from './TopicCard';
 
 const fr = (n: number) => String(n).replace('.', ',');
@@ -22,11 +24,11 @@ export function EditionChips({
   const t = useTheme();
   if (list.length < 2) return null;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+    <HScroll contentContainerStyle={styles.chips}>
       {list.map((d) => {
         const active = d.id === currentId;
         return (
-          <Pressable
+          <Pressable {...hoverProps}
             key={d.id}
             onPress={() => {
               tap();
@@ -38,7 +40,7 @@ export function EditionChips({
           </Pressable>
         );
       })}
-    </ScrollView>
+    </HScroll>
   );
 }
 
@@ -90,7 +92,7 @@ export function DigestBody({
           <Text style={[styles.boxTitle, { color: t.text }]}>À surveiller</Text>
           {digest.watch.map((w, i) => (
             <View key={i} style={styles.item}>
-              <MaterialCommunityIcons name="eye-outline" size={17} color="#C9922E" style={styles.itemIcon} />
+              <Icon name="eye-outline" size={17} color="#C9922E" style={styles.itemIcon} />
               <Text style={[styles.itemText, { color: t.text, fontSize: t.fs(14.5), lineHeight: t.fs(21) }]}>{w}</Text>
             </View>
           ))}
@@ -98,7 +100,7 @@ export function DigestBody({
       ) : null}
 
       <View style={styles.footer}>
-        <MaterialCommunityIcons name="creation-outline" size={15} color={t.textFaint} />
+        <Icon name="creation-outline" size={15} color={t.textFaint} />
         <Text style={[styles.footerText, { color: t.textFaint }]}>
           Résumé rédigé par une IA à partir de {digest.articleCount} articles. Vérifiez les informations importantes dans les articles
           sources{finance ? " ; ceci n'est pas un conseil en investissement" : ''}.

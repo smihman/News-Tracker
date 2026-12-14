@@ -1,11 +1,12 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { tap } from '../lib/actions';
 import { editionShort, useDigest } from '../lib/digest';
 import { updateSettings, useSettings } from '../lib/settings';
+import { hoverProps } from '../lib/web';
 import { useTheme } from '../theme';
+import { Icon } from './Icon';
 
 /** Encart « En bref » en haut du Fil : titre du dernier digest + sujets, repliable. */
 export function BriefCard({ now }: { now: number }) {
@@ -23,11 +24,11 @@ export function BriefCard({ now }: { now: number }) {
 
   return (
     <View style={[styles.card, { backgroundColor: t.dark ? '#1B1A3A' : '#EEEDFC' }]}>
-      <Pressable onPress={toggle} style={styles.head} hitSlop={6}>
-        <MaterialCommunityIcons name="creation" size={16} color={t.accent} />
+      <Pressable {...hoverProps} onPress={toggle} style={styles.head} hitSlop={6}>
+        <Icon name="creation" size={16} color={t.accent} />
         <Text style={[styles.label, { color: t.accent }]}>EN BREF · {editionShort(digest, now).toUpperCase()}</Text>
         <View style={styles.flex} />
-        <MaterialCommunityIcons name={collapsed ? 'chevron-down' : 'chevron-up'} size={20} color={t.accent} />
+        <Icon name={collapsed ? 'chevron-down' : 'chevron-up'} size={20} color={t.accent} />
       </Pressable>
       <Text style={[styles.headline, { color: t.text, fontSize: t.fs(16.5), lineHeight: t.fs(22) }]} numberOfLines={collapsed ? 2 : 4}>
         {digest.headline}
@@ -42,7 +43,7 @@ export function BriefCard({ now }: { now: number }) {
               </Text>
             </View>
           ))}
-          <Pressable
+          <Pressable {...hoverProps}
             onPress={() => {
               tap();
               router.navigate('/');
@@ -51,7 +52,7 @@ export function BriefCard({ now }: { now: number }) {
             hitSlop={6}
           >
             <Text style={[styles.moreText, { color: t.accent }]}>Lire L'essentiel</Text>
-            <MaterialCommunityIcons name="chevron-right" size={18} color={t.accent} />
+            <Icon name="chevron-right" size={18} color={t.accent} />
           </Pressable>
         </>
       ) : null}

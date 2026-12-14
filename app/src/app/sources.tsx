@@ -1,12 +1,13 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMemo } from 'react';
 import { Pressable, SectionList, StyleSheet, Switch, Text, View } from 'react-native';
 
+import { Icon } from '../components/Icon';
 import { tap } from '../lib/actions';
 import { updateSettings, useSettings } from '../lib/settings';
 import { SOURCES, sourceColor, spectreColor, type Acces, type Source } from '../lib/sources';
 import { useStore } from '../lib/store';
 import { syncStore } from '../lib/sync';
+import { hoverProps } from '../lib/web';
 import { useTheme } from '../theme';
 
 const ACCES_LABEL: Record<Acces, string> = { gratuit: 'Gratuit', partiel: 'En partie payant', payant: 'Payant' };
@@ -36,7 +37,7 @@ export default function SourcesScreen() {
     const st = status[s.id];
     const last = index === section.data.length - 1;
     return (
-      <Pressable
+      <Pressable {...hoverProps}
         onPress={() => toggle(s.id)}
         android_ripple={{ color: t.border }}
         style={[
@@ -55,12 +56,12 @@ export default function SourcesScreen() {
           </Text>
           {st && !st.ok ? (
             <View style={styles.warn}>
-              <MaterialCommunityIcons name="alert-circle-outline" size={14} color={t.warning} />
+              <Icon name="alert-circle-outline" size={14} color={t.warning} />
               <Text style={[styles.warnText, { color: t.warning }]}>Flux indisponible pour le moment</Text>
             </View>
           ) : st?.viaPhone ? (
             <View style={styles.warn}>
-              <MaterialCommunityIcons name="cellphone-arrow-down" size={14} color={t.textMuted} />
+              <Icon name="cellphone-arrow-down" size={14} color={t.textMuted} />
               <Text style={[styles.warnText, { color: t.textMuted }]}>Lu depuis le téléphone (bloqué pour le serveur)</Text>
             </View>
           ) : null}
@@ -89,7 +90,7 @@ export default function SourcesScreen() {
               <Text style={[styles.count, { color: t.textMuted, fontSize: t.fs(14) }]}>
                 {followed} sur {SOURCES.length} suivis
               </Text>
-              <Pressable
+              <Pressable {...hoverProps}
                 onPress={() => {
                   tap();
                   updateSettings({ disabledSources: disabled.length ? [] : SOURCES.map((s) => s.id) });

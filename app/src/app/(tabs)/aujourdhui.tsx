@@ -10,6 +10,7 @@ import { tap } from '../../lib/actions';
 import { useHourly, type HourlyDay, type HourReport } from '../../lib/hourly';
 import { syncIfStale } from '../../lib/sync';
 import { longDate, useNow } from '../../lib/time';
+import { hoverProps } from '../../lib/web';
 import { useTheme } from '../../theme';
 
 type Item = { kind: 'pending' } | { kind: 'hour'; report: HourReport };
@@ -47,7 +48,7 @@ export default function TodayScreen() {
       <ScreenHeader title={day === 'today' ? "Aujourd'hui" : 'Hier'} subtitle={subtitle}>
         <View style={[styles.switch, { backgroundColor: t.surfaceAlt }]}>
           {(['today', 'hier'] as HourlyDay[]).map((d) => (
-            <Pressable
+            <Pressable {...hoverProps}
               key={d}
               onPress={() => {
                 tap();

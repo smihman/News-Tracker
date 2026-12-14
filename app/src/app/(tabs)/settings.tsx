@@ -1,9 +1,9 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { UpdateBanner } from '../../components/Banners';
+import { Icon, type IconName } from '../../components/Icon';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { tap } from '../../lib/actions';
 import { clearArticles, countArticles } from '../../lib/db';
@@ -17,7 +17,6 @@ import { SOURCES } from '../../lib/sources';
 import { checkForUpdate, currentVersion, installUpdate, useUpdateChecking } from '../../lib/updates';
 import { useTheme, type Theme } from '../../theme';
 
-type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 function Section({ title, children, t }: { title: string; children: ReactNode; t: Theme }) {
   return (
@@ -45,7 +44,7 @@ function Row({ icon, label, hint, right, onPress, t, last }: {
       style={[styles.row, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: t.border }]}
     >
       <View style={[styles.rowIcon, { backgroundColor: t.accentSoft }]}>
-        <MaterialCommunityIcons name={icon} size={19} color={t.accent} />
+        <Icon name={icon} size={19} color={t.accent} />
       </View>
       <View style={styles.rowText}>
         <Text style={[styles.rowLabel, { color: t.text, fontSize: t.fs(15.5) }]}>{label}</Text>
@@ -171,7 +170,7 @@ export default function SettingsScreen() {
             tap();
             router.push('/sources');
           }}
-          right={<MaterialCommunityIcons name="chevron-right" size={22} color={t.textFaint} />}
+          right={<Icon name="chevron-right" size={22} color={t.textFaint} />}
         />
         <Row
           t={t}
@@ -186,7 +185,7 @@ export default function SettingsScreen() {
             tap();
             router.push('/tickers');
           }}
-          right={<MaterialCommunityIcons name="chevron-right" size={22} color={t.textFaint} />}
+          right={<Icon name="chevron-right" size={22} color={t.textFaint} />}
         />
         <Row
           t={t}
@@ -281,7 +280,7 @@ export default function SettingsScreen() {
         />
         <View style={styles.block}>
           <View style={styles.apiHead}>
-            <MaterialCommunityIcons name="server-network" size={18} color={t.accent} />
+            <Icon name="server-network" size={18} color={t.accent} />
             <Text style={[styles.blockLabel, styles.apiTitle, { color: t.text }]}>Serveur (facultatif)</Text>
             {testing ? <ActivityIndicator color={t.accent} /> : null}
           </View>
@@ -361,5 +360,4 @@ const styles = StyleSheet.create({
   apiHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   apiTitle: { flex: 1, marginBottom: 0 },
   input: { height: 46, borderRadius: 14, paddingHorizontal: 14, fontSize: 15, marginTop: 10 },
-  version: { textAlign: 'center', marginTop: 28, fontSize: 12.5 },
 });
