@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { tap } from '../lib/actions';
 import { enableDigestNotifications } from '../lib/notifications';
@@ -63,7 +63,7 @@ export function UpdateBanner() {
 /** Proposition (une seule fois) d'activer les notifications du digest. */
 export function NotificationPrompt() {
   const asked = useSettings((s) => s.notificationsAsked);
-  if (asked) return null;
+  if (asked || Platform.OS === 'web') return null;
   return (
     <Banner
       icon="bell-ring-outline"

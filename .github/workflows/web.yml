@@ -1,0 +1,50 @@
+# Site web public de Kiosque (https://kiosque.smihman.workers.dev) : export web de l'app
+# (L'essentiel, Aujourd'hui, Fil, Finance), publié en fichiers statiques sur Cloudflare.
+# Même secret que le Worker : CLOUDFLARE_API_TOKEN. Sans lui, l'export est seulement vérifié
+# (publication manuelle : cd app && npm run web:deploy).
+name: Site web
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'shared/**'
+      - '.github/workflows/web.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: web-deploy
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - run: npm ci
+      - name: Export web
+        run: npx expo export --platform web
+
+      - name: Publication
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx --yes wrangler@4 deploy --config wrangler.jsonc
+
+      - name: Publication ignorée
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        run: |
+          echo "::notice::Secret CLOUDFLARE_API_TOKEN absent - export web vérifié, publication ignorée."

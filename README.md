@@ -24,6 +24,23 @@ app/                  application Expo / React Native (Android)
 Chaque push sur `main` qui touche `app/` ou `shared/` compile un APK et le publie dans les
 [Releases](../../releases). L'app détecte elle-même les nouvelles versions (*Réglages → Application*).
 
+## Le site web
+
+Version web publique de l'app, à partager : **https://kiosque.smihman.workers.dev**
+(L'essentiel, Aujourd'hui, Fil, Finance ; « Mes actions », réglages et notifications restent propres à l'app).
+
+C'est le même code que l'app (export web Expo) : quelques modules ont une variante `*.web.ts`
+(articles gardés en mémoire, réglages dans le navigateur, pas de notifications ni de tâches de fond).
+Les fichiers sont servis gratuitement par Cloudflare (Worker `kiosque` sans code ni cron, `app/wrangler.jsonc`).
+
+```bash
+cd app
+npm run web          # aperçu local dans le navigateur
+npm run web:deploy   # export web + publication
+```
+
+Avec le secret `CLOUDFLARE_API_TOKEN`, le site est republié automatiquement à chaque push (workflow *Site web*).
+
 ## Configuration du dépôt GitHub
 
 *Settings → Secrets and variables → Actions* :

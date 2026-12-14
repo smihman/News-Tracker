@@ -3,7 +3,9 @@
 // redimensionnement d'images), au format WebP : ~6 Ko par vignette au lieu de ~450 Ko.
 // Si le service échoue (certains sites le refusent), Thumb retombe sur l'image d'origine.
 import { Image } from 'expo-image';
-import Storage from 'expo-sqlite/kv-store';
+import { Platform } from 'react-native';
+
+import { Storage } from './kv';
 
 const PROXY = 'https://wsrv.nl/?url=';
 
@@ -24,6 +26,7 @@ export async function clearImageCache(): Promise<void> {
 
 /** Au démarrage : nettoyage hebdomadaire, pour que le cache d'images reste petit. */
 export async function cleanImageCacheIfDue(): Promise<void> {
+  if (Platform.OS === 'web') return; // le navigateur gère son cache
   const last = Number(Storage.getItemSync(CLEAN_KEY)) || 0;
   if (!last) {
     Storage.setItemSync(CLEAN_KEY, String(Date.now()));

@@ -57,6 +57,17 @@
         }
       ]
     ],
+    "web": {
+      "output": "single",
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png",
+      "name": "Kiosque",
+      "shortName": "Kiosque",
+      "lang": "fr",
+      "description": "L'actualité française et internationale résumée : l'essentiel du matin, du midi et du soir, et toute la journée heure par heure.",
+      "themeColor": "#1E1B4B",
+      "backgroundColor": "#F6F6F8"
+    },
     "experiments": {
       "typedRoutes": true
     }

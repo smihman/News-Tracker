@@ -1,4 +1,4 @@
-import Storage from 'expo-sqlite/kv-store';
+import { Storage } from './kv';
 
 import { SOURCES } from './sources';
 import { createStore, useStore } from './store';

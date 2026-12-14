@@ -1,6 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { ArticleRow } from '../../components/ArticleRow';
 import { DigestBody, EditionChips } from '../../components/DigestBody';
@@ -43,7 +43,10 @@ export default function FinanceScreen() {
   const header = (
     <View>
       <ScreenHeader title="Finance" subtitle={longDate(now)} />
-      <TickersSection brief={tickers.brief} loading={tickers.loading} error={tickers.error} count={tickers.count} now={now} />
+      {/* « Mes actions » : propre à l'app (pas sur le site web) */}
+      {Platform.OS !== 'web' ? (
+        <TickersSection brief={tickers.brief} loading={tickers.loading} error={tickers.error} count={tickers.count} now={now} />
+      ) : null}
       <Text style={[styles.section, { color: t.textMuted }]}>MARCHÉS · ANALYSE GLOBALE</Text>
       <EditionChips list={digest.list} currentId={digest.data?.digest.id} onSelect={digest.select} now={now} />
       {digest.data ? (

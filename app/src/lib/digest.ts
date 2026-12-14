@@ -1,7 +1,7 @@
 // Digests IA servis par le Worker : « L'essentiel » (general) et « Finance » (finance).
 // État partagé par type : L'essentiel, l'encart « En bref » du Fil et Finance réutilisent les mêmes
 // données (une seule requête à la fois, pas de rechargement si elles ont moins d'une minute).
-import Storage from 'expo-sqlite/kv-store';
+import { Storage } from './kv';
 import { useCallback, useEffect } from 'react';
 import { AppState } from 'react-native';
 

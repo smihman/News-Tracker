@@ -1,7 +1,7 @@
 // Vérifie s'il existe un APK plus récent dans les Releases GitHub (dépôt public).
 import Constants from 'expo-constants';
-import Storage from 'expo-sqlite/kv-store';
-import { Linking } from 'react-native';
+import { Storage } from './kv';
+import { Linking, Platform } from 'react-native';
 
 import { createStore, useStore } from './store';
 
@@ -33,6 +33,7 @@ function newer(a: string, b: string): boolean {
 
 /** `force` ignore le délai de 6 h entre deux vérifications. Renvoie la mise à jour trouvée. */
 export async function checkForUpdate(force = false): Promise<UpdateInfo | null> {
+  if (Platform.OS === 'web') return null; // le site est toujours à jour
   const { checkedAt, update } = updateStore.get();
   if (!force && checkedAt && Date.now() - checkedAt < 6 * 3_600_000) return update;
   updateStore.set({ checking: true });

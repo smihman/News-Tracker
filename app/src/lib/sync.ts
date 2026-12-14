@@ -1,6 +1,8 @@
 // Synchronisation : depuis le Worker Cloudflare si une URL est configurée,
 // sinon lecture directe des flux RSS depuis le téléphone (même parseur que le Worker).
-import Storage from 'expo-sqlite/kv-store';
+import { Platform } from 'react-native';
+
+import { Storage } from './kv';
 
 import { adaptItems, fetchFeed } from '../../../shared/feed/feed.ts';
 import { pruneArticles, upsertArticles, type Article } from './db';
@@ -32,7 +34,8 @@ const LAST_SYNC_KEY = 'lastSync';
 
 export const syncStore = createStore<SyncState>({
   syncing: false,
-  lastSync: Number(Storage.getItemSync(LAST_SYNC_KEY)) || null,
+  // Site web : articles gardés en mémoire seulement, on recharge donc à chaque visite
+  lastSync: Platform.OS === 'web' ? null : Number(Storage.getItemSync(LAST_SYNC_KEY)) || null,
   lastError: null,
   lastAdded: 0,
   syncId: 0,
@@ -137,7 +140,8 @@ async function syncFromApi(api: string, enabled: string[]): Promise<number> {
     for (const s of sources) if (s.status) sourceStatus[s.id] = { ok: s.status.ok, error: s.status.error };
 
     // Secours : les flux que le serveur ne peut pas lire sont lus depuis le téléphone
-    const blocked = enabled.filter((id) => sourceStatus[id] && !sourceStatus[id].ok);
+    // (pas sur le site web : le navigateur interdit de lire un autre site)
+    const blocked = Platform.OS === 'web' ? [] : enabled.filter((id) => sourceStatus[id] && !sourceStatus[id].ok);
     if (blocked.length) {
       const direct = await fetchDirect(blocked);
       total += await upsertArticles(direct.articles);

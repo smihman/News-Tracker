@@ -1,38 +1,19 @@
-import * as Notifications from 'expo-notifications';
-import { router, Stack } from 'expo-router';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
+import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { openLink } from '../lib/actions';
 import { setTickerAlertsTask } from '../lib/background';
 import { cleanImageCacheIfDue } from '../lib/images';
+import { listenNotificationTaps } from '../lib/launch';
 import { restoreDigestNotifications } from '../lib/notifications';
 import { restoreUrgentAlerts } from '../lib/push';
 import { settingsStore } from '../lib/settings';
 import { useTheme } from '../theme';
 
-let lastHandled = '';
-
-/**
- * Toucher une notification ouvre l'écran indiqué (ex. alerte d'action → Finance) ;
- * une alerte info ouvre en plus l'article de référence.
- */
-function openFromNotification(response: Notifications.NotificationResponse | null, toolbarColor: string) {
-  if (!response) return;
-  // La même notification peut arriver par les deux voies (lancement et écouteur) : une seule ouverture
-  const id = response.notification.request.identifier;
-  if (id === lastHandled) return;
-  lastHandled = id;
-  const data = response.notification.request.content.data ?? {};
-  const url = data.url;
-  // '/essentiel' : ancienne adresse de L'essentiel (rappels programmés avant la v1.0.15)
-  if (typeof url === 'string' && url.startsWith('/')) router.navigate((url === '/essentiel' ? '/' : url) as never);
-  if (typeof data.article === 'string' && /^https?:\/\//.test(data.article)) void openLink(data.article, toolbarColor);
-  // Traitée : on l'oublie, sinon elle serait rejouée au prochain lancement
-  Notifications.clearLastNotificationResponse();
-}
+const WEB = Platform.OS === 'web';
 
 export default function RootLayout() {
   const t = useTheme();
@@ -47,13 +28,9 @@ export default function RootLayout() {
     // La tâche d'alertes est réenregistrée à chaque lancement (sans effet si déjà active)
     void setTickerAlertsTask(settingsStore.get().tickerAlerts).catch(() => {});
     const stopAlerts = restoreUrgentAlerts();
-    // Lancement par une notification : on attend que la navigation soit prête
-    const launch = Notifications.getLastNotificationResponse();
-    const timer = setTimeout(() => openFromNotification(launch, t.surface), 250);
-    const sub = Notifications.addNotificationResponseReceivedListener((r) => openFromNotification(r, t.surface));
+    const stopTaps = listenNotificationTaps(t.surface);
     return () => {
-      clearTimeout(timer);
-      sub.remove();
+      stopTaps();
       stopAlerts();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule fois au lancement
@@ -71,11 +48,14 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}>
       <StatusBar style={t.dark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="sources" options={header('Médias suivis')} />
-        <Stack.Screen name="tickers" options={header('Mes actions')} />
-      </Stack>
+      {/* Site web sur grand écran : une colonne centrée, comme l'app */}
+      <View style={WEB ? { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' } : { flex: 1 }}>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="sources" options={header('Médias suivis')} />
+          <Stack.Screen name="tickers" options={header('Mes actions')} />
+        </Stack>
+      </View>
     </GestureHandlerRootView>
   );
 }

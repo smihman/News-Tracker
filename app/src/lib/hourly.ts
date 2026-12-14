@@ -1,5 +1,5 @@
 // Onglet « Aujourd'hui » : rapports heure par heure servis par le Worker (/hourly).
-import Storage from 'expo-sqlite/kv-store';
+import { Storage } from './kv';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 

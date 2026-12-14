@@ -1,0 +1,13 @@
+// Site web public de Kiosque : uniquement des fichiers statiques (export web Expo dans dist/),
+// servis gratuitement par Cloudflare. Aucun code serveur, aucun cron, aucun accès à la base :
+// les données viennent de l'API news-worker. Publication : npm run web:deploy (depuis app/).
+{
+  "name": "kiosque",
+  "account_id": "37c42462f7cd4639083ed18a799eac48",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    // Application monopage : toute adresse inconnue (/aujourdhui, /feed…) renvoie index.html
+    "not_found_handling": "single-page-application"
+  }
+}

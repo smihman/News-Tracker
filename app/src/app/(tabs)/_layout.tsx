@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import type { ComponentProps } from 'react';
-import type { ColorValue } from 'react-native';
+import { Platform, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tap } from '../../lib/actions';
@@ -45,7 +45,11 @@ export default function TabsLayout() {
       <Tabs.Screen name="aujourdhui" options={{ title: "Aujourd'hui", tabBarIcon: icon('clock-time-four', 'clock-time-four-outline') }} />
       <Tabs.Screen name="feed" options={{ title: 'Fil', tabBarIcon: icon('newspaper-variant', 'newspaper-variant-outline') }} />
       <Tabs.Screen name="finance" options={{ title: 'Finance', tabBarIcon: icon('chart-line', 'chart-line-variant') }} />
-      <Tabs.Screen name="settings" options={{ title: 'Réglages', tabBarIcon: icon('cog', 'cog-outline') }} />
+      {/* Site web : pas de réglages (Mes actions et notifications sont propres à l'app) */}
+      <Tabs.Screen
+        name="settings"
+        options={{ title: 'Réglages', tabBarIcon: icon('cog', 'cog-outline'), href: Platform.OS === 'web' ? null : undefined }}
+      />
     </Tabs>
   );
 }

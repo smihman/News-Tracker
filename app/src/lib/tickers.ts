@@ -1,6 +1,6 @@
 // « Mes actions » : analyse IA des valeurs suivies, servie par le Worker (/tickers/brief),
 // mise en cache sur le téléphone, et alertes quand une action a une actualité importante.
-import Storage from 'expo-sqlite/kv-store';
+import { Storage } from './kv';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
