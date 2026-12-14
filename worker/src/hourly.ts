@@ -23,6 +23,8 @@ const THEME_KEYS = new Set(THEMES.map(([k]) => k));
 export interface HourBreve {
   text: string;
   articles: string[]; // ids
+  /** info importante (affichée) ; sinon secondaire (repliée sous « + N autres »). Absent = ancien rapport. */
+  top?: boolean;
 }
 
 export interface HourTheme {
@@ -135,18 +137,23 @@ Rédige un rapport factuel et exhaustif :
    - Citation : indique qui parle et ce qu'il affirme (« Donald Trump juge que… »), jamais une citation seule.
    - Opinion, éditorial, tribune, analyse : résume la thèse et attribue-la (« Pour Causeur, … », « Selon Libération, … »). Un jugement (« sous la pression de », « scandale », « dérive », « complicité ») n'est jamais présenté comme un fait.
    - "k" : le thème de la brève.
+   - "p" : 1 si l'info est importante, 0 si elle est secondaire. Importante = ce qu'un lecteur doit savoir : décision ou annonce politique, économique ou judiciaire d'ampleur nationale ou internationale, conflit, attentat, catastrophe, mort d'une personnalité de premier plan, chiffre officiel majeur, fait repris par plusieurs médias. Secondaire = fait divers local, insolite, portrait, critique, conseil pratique, tribune ou analyse d'opinion, rebondissement mineur, sport hors grand événement. Sois sélectif : environ une brève sur trois est importante.
    - Plusieurs identifiants sur le même événement : une seule brève qui les regroupe.
    - Chaque identifiant figure dans une brève, même le plus mineur : rien ne doit être perdu.
-3. "headline" : une phrase factuelle qui résume ces informations, sans mentionner l'heure.
+3. "headline" : 2 ou 3 phrases factuelles (60 mots maximum au total) qui donnent les informations les plus importantes de ces brèves, de thèmes différents si possible, sans mentionner l'heure.
 
 Réponds avec ce JSON exact :
-{"headline":"…","classement":{"a1":"politique","a2":"international"},"breves":[{"t":"…","k":"politique","ids":["a1","a4"]}]}`;
+{"headline":"…","classement":{"a1":"politique","a2":"international"},"breves":[{"t":"…","k":"politique","p":1,"ids":["a1","a4"]}]}`;
 }
 
 /** Au-delà de ce nombre d'infos, l'heure est traitée en plusieurs lots (l'IA en oublie moins). */
 const CHUNK = 35;
 
-type RawHour = { headline?: unknown; classement?: Record<string, unknown>; breves?: { t?: unknown; k?: unknown; ids?: unknown }[] };
+type RawHour = {
+  headline?: unknown;
+  classement?: Record<string, unknown>;
+  breves?: { t?: unknown; k?: unknown; p?: unknown; ids?: unknown }[];
+};
 
 const STOP = new Set(['dans', 'pour', 'avec', 'apres', 'contre', 'sans', 'sous', 'entre', 'plus', 'leur', 'leurs', 'cette', 'selon']);
 const words = (s: string) => new Set(normText(s).split(' ').filter((w) => w.length > 3 && !STOP.has(w)));
@@ -176,6 +183,12 @@ export function fixTheme(key: string, text: string): string {
   return key;
 }
 
+/** Une info reprise par au moins 3 médias différents est importante, quoi qu'en dise l'IA. */
+function isTop(p: unknown, ids: string[], srcOf: Map<string, string>): boolean {
+  if (new Set(ids.map((id) => srcOf.get(id))).size >= 3) return true;
+  return p === 1 || p === true || p === '1';
+}
+
 /** Deux brèves sur le même fait (lots différents) : on garde la première et on fusionne les articles. */
 function sameEvent(a: string, b: string): boolean {
   const wa = words(a);
@@ -201,7 +214,7 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
           label: 'Les infos',
           summary: '',
           articles: rows.map((r) => r.id),
-          breves: rows.map((r) => ({ text: r.title, articles: [r.id] })),
+          breves: rows.map((r) => ({ text: r.title, articles: [r.id], top: true })),
         },
       ],
       model: null,
@@ -214,6 +227,7 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
 
     const label = (k: string) => THEMES.find(([x]) => x === k)![1];
     const themeOf = new Map<string, string>();
+    const srcOf = new Map(rows.map((r) => [r.id, r.source_id]));
     const byKey = new Map<string, HourTheme>();
     const used = new Set<string>();
     const headlines: string[] = [];
@@ -226,6 +240,7 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
         if (dup) {
           dup.articles.push(...breve.articles);
           th.articles.push(...breve.articles);
+          dup.top = dup.top || breve.top || isTop(0, dup.articles, srcOf);
           return;
         }
       }
@@ -277,7 +292,7 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
         if (!text || !ids.length) continue;
         ids.forEach((x) => used.add(x));
         const k = themeKey(b.k) ?? themeOf.get(ids[0]) ?? guessTheme(text);
-        add(fixTheme(k === 'autre' ? guessTheme(text) : k, text), { text, articles: ids });
+        add(fixTheme(k === 'autre' ? guessTheme(text) : k, text), { text, articles: ids, top: isTop(b.p, ids, srcOf) });
       }
       if (typeof raw.headline === 'string' && raw.headline.trim()) headlines.push(raw.headline.trim());
       return chunk.filter((r) => !used.has(r.id));
@@ -292,22 +307,29 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
     // Rien ne se perd : une info toujours absente y entre avec son titre d'origine
     for (const r of rows) {
       if (used.has(r.id)) continue;
-      add(fixTheme(themeOf.get(r.id) ?? guessTheme(r.title), r.title), { text: r.title, articles: [r.id] });
+      add(fixTheme(themeOf.get(r.id) ?? guessTheme(r.title), r.title), { text: r.title, articles: [r.id], top: false });
     }
     if (!model && byKey.has('autre')) byKey.get('autre')!.label = 'Les infos';
 
     const themes = THEMES.map(([k]) => byKey.get(k)).filter((t): t is HourTheme => !!t && t.articles.length > 0);
+    // Dans chaque thème : les importantes d'abord, les plus reprises en tête
+    for (const th of themes) th.breves!.sort((a, b) => Number(!!b.top) - Number(!!a.top) || b.articles.length - a.articles.length);
 
     // Plusieurs lots : une phrase de synthèse commune, rédigée à partir des brèves (petit appel)
     let headline = headlines[0] ?? rows[0].title;
     if (nChunks > 1 && model) {
       try {
-        const list = themes.flatMap((t) => t.breves!.slice(0, 6).map((b) => `- ${b.text}`)).join('\n');
+        const tops = themes.flatMap((t) => t.breves!.filter((b) => b.top));
+        const pool = tops.length >= 3 ? tops : themes.flatMap((t) => t.breves!.slice(0, 4));
+        const list = pool
+          .slice(0, 30)
+          .map((b) => `- ${b.text}`)
+          .join('\n');
         const r = await generate(
           { ...env, AI_FORCE: 'workers' },
           SYSTEM,
-          `Voici les brèves d'une heure d'actualité :\n${list}\n\nÉcris une phrase factuelle qui résume cette heure, sans mentionner l'heure. Réponds avec ce JSON exact : {"headline":"…"}`,
-          300,
+          `Voici les principales brèves d'une heure d'actualité :\n${list}\n\nÉcris 2 ou 3 phrases factuelles (60 mots maximum au total) qui donnent les informations les plus importantes, de thèmes différents si possible, sans mentionner l'heure. Réponds avec ce JSON exact : {"headline":"…"}`,
+          400,
         );
         const h = parseJsonLoose<{ headline?: unknown }>(r.text).headline;
         if (typeof h === 'string' && h.trim()) headline = h.trim();
@@ -316,7 +338,7 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
       }
     }
 
-    report = { ...base, headline: clip(headline, 220), themes, model };
+    report = { ...base, headline: clip(headline, 480), themes, model };
   }
 
   await env.DB.prepare('INSERT OR REPLACE INTO hourly_reports (day, hour, created_at, data) VALUES (?, ?, ?, ?)')

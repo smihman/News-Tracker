@@ -9,47 +9,102 @@ import { useTheme } from '../theme';
 
 const sourceName = (a: HourArticle | undefined) => (a ? (SOURCES_BY_ID[a.source]?.name ?? a.source) : '');
 
-/** Une brève : la phrase, puis la source (et le nombre de médias) ; toucher = lire l'article. */
-function Breve({ breve, articles }: { breve: HourBreve; articles: Record<string, HourArticle> }) {
+/** Un article source : son titre et son média ; toucher = lire l'article, appui long = menu. */
+function SourceRow({ article }: { article: HourArticle }) {
   const t = useTheme();
-  const list = breve.articles.map((id) => articles[id]).filter((a): a is HourArticle => !!a);
-  const first = list[0];
-  const more = list.length - 1;
   return (
     <Pressable
-      disabled={!first}
-      onPress={() => first && void openArticle(hourArticle(first), t.surface)}
-      onLongPress={() => first && articleMenu(hourArticle(first))}
+      onPress={() => void openArticle(hourArticle(article), t.surface)}
+      onLongPress={() => articleMenu(hourArticle(article))}
       android_ripple={{ color: t.border }}
-      style={styles.breve}
+      style={styles.source}
     >
-      <View style={[styles.dot, { backgroundColor: first ? sourceColor(SOURCES_BY_ID[first.source]) : t.textFaint }]} />
-      <Text style={[styles.breveText, { color: t.text, fontSize: t.fs(14.5), lineHeight: t.fs(20.5) }]}>
-        {breve.text}
-        {first ? (
-          <Text style={{ color: t.textFaint, fontSize: t.fs(12) }}>{`  ${sourceName(first)}${more > 0 ? ` +${more}` : ''}`}</Text>
-        ) : null}
+      <View style={[styles.dot, { backgroundColor: sourceColor(SOURCES_BY_ID[article.source]) }]} />
+      <Text style={[styles.sourceText, { color: t.text, fontSize: t.fs(13.5), lineHeight: t.fs(19) }]}>
+        {article.title}
+        <Text style={{ color: t.textFaint, fontSize: t.fs(12) }}>{`  ${sourceName(article)}`}</Text>
       </Text>
     </Pressable>
   );
 }
 
-/** Termine une phrase par un point si besoin, pour enchaîner les brèves en paragraphe. */
-const sentence = (s: string) => (/[.!?…»"]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+/**
+ * Une info = une ligne. Les articles sources restent masqués : toucher la ligne les déplie
+ * (puis toucher un article l'ouvre).
+ */
+function BreveLine({
+  breve,
+  articles,
+  color,
+  minor,
+}: {
+  breve: HourBreve;
+  articles: Record<string, HourArticle>;
+  color: string;
+  minor?: boolean;
+}) {
+  const t = useTheme();
+  const [open, setOpen] = useState(false);
+  const list = breve.articles.map((id) => articles[id]).filter((a): a is HourArticle => !!a);
+  const media = new Set(list.map((a) => a.source)).size;
+  return (
+    <View>
+      <Pressable
+        disabled={!list.length}
+        onPress={() => {
+          tap();
+          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+          setOpen(!open);
+        }}
+        android_ripple={{ color: t.border }}
+        style={styles.breve}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+      >
+        <View style={[styles.bullet, { backgroundColor: minor ? t.textFaint : color }]} />
+        <Text
+          style={[
+            styles.breveText,
+            { color: minor ? t.textMuted : t.text, fontSize: t.fs(minor ? 14 : 15), lineHeight: t.fs(minor ? 20 : 21.5) },
+          ]}
+        >
+          {breve.text}
+          {media > 1 ? <Text style={{ color: t.textFaint, fontSize: t.fs(12) }}>{`  · ${media} médias`}</Text> : null}
+        </Text>
+      </Pressable>
+      {open ? (
+        <View style={[styles.sources, { borderLeftColor: t.border }]}>
+          {list.map((a) => (
+            <SourceRow key={a.id} article={a} />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Rapports d'avant les brèves : la synthèse du thème, sinon les titres des articles. */
+function brevesOf(theme: HourTheme, articles: Record<string, HourArticle>): HourBreve[] {
+  if (theme.breves) return theme.breves;
+  if (theme.summary) return [{ text: theme.summary, articles: theme.articles }];
+  return theme.articles.filter((id) => articles[id]).map((id) => ({ text: articles[id].title, articles: [id] }));
+}
+
+/** Rapports d'avant le tri par importance : tout est affiché. */
+const isTop = (b: HourBreve) => b.top !== false;
+const hasTop = (th: HourTheme) => !th.breves || th.breves.some(isTop);
 
 /**
- * Un thème : les brèves s'enchaînent en un paragraphe continu ; les articles sources
- * restent masqués derrière « Sources (N) », qu'on déplie pour lire un article.
+ * Un thème : une ligne par info importante ; les infos secondaires restent repliées
+ * sous « + N autres » (rien n'est perdu).
  */
 function Theme({ theme, articles }: { theme: HourTheme; articles: Record<string, HourArticle> }) {
   const t = useTheme();
-  const [showSources, setShowSources] = useState(false);
+  const [showMinor, setShowMinor] = useState(false);
   const color = THEME_COLORS[theme.key] ?? THEME_COLORS.autre;
-  const list = theme.articles.map((id) => articles[id]).filter((a): a is HourArticle => !!a);
-  // Ancien format (avant les brèves) : la synthèse du thème, sinon les titres enchaînés
-  const paragraph = theme.breves
-    ? theme.breves.map((b) => sentence(b.text)).join(' ')
-    : theme.summary || list.map((a) => sentence(a.title)).join(' ');
+  const breves = brevesOf(theme, articles);
+  const top = breves.filter(isTop);
+  const minor = breves.filter((b) => !isTop(b));
 
   return (
     <View style={styles.theme}>
@@ -57,31 +112,37 @@ function Theme({ theme, articles }: { theme: HourTheme; articles: Record<string,
         <View style={[styles.themeBar, { backgroundColor: color }]} />
         <Text style={[styles.themeLabel, { color }]}>{theme.label.toUpperCase()}</Text>
       </View>
-      <Text style={[styles.paragraph, { color: t.text, fontSize: t.fs(15), lineHeight: t.fs(22.5) }]}>{paragraph}</Text>
-      {list.length > 0 ? (
+      {top.map((b, i) => (
+        <BreveLine key={`t${i}`} breve={b} articles={articles} color={color} />
+      ))}
+      {showMinor ? minor.map((b, i) => <BreveLine key={`m${i}`} breve={b} articles={articles} color={color} minor />) : null}
+      {minor.length > 0 ? (
         <Pressable
           onPress={() => {
             tap();
             LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-            setShowSources(!showSources);
+            setShowMinor(!showMinor);
           }}
           hitSlop={8}
-          style={styles.sourcesBtn}
+          style={styles.more}
         >
-          <Text style={[styles.sourcesText, { color: t.textFaint }]}>
-            {showSources ? 'Masquer les sources' : `Sources (${list.length})`}
+          <Text style={[styles.moreSmall, { color: t.textFaint }]}>
+            {showMinor
+              ? 'Masquer'
+              : top.length
+                ? `+ ${minor.length} autre${minor.length > 1 ? 's' : ''}`
+                : `${minor.length} info${minor.length > 1 ? 's' : ''} secondaire${minor.length > 1 ? 's' : ''}`}
           </Text>
-          <MaterialCommunityIcons name={showSources ? 'chevron-up' : 'chevron-down'} size={15} color={t.textFaint} />
+          <MaterialCommunityIcons name={showMinor ? 'chevron-up' : 'chevron-down'} size={15} color={t.textFaint} />
         </Pressable>
       ) : null}
-      {showSources ? list.map((a) => <Breve key={a.id} breve={{ text: a.title, articles: [a.id] }} articles={articles} />) : null}
     </View>
   );
 }
 
 /**
  * Une heure : repliée, sa phrase de synthèse et le nombre d'infos par thème ;
- * dépliée, le rapport complet : un paragraphe par thème (aucune info omise), sources masquées.
+ * dépliée, le rapport complet : une ligne par info importante, les secondaires repliées, sources masquées.
  */
 export const HourCard = memo(function HourCard({
   report,
@@ -94,6 +155,8 @@ export const HourCard = memo(function HourCard({
 }) {
   const t = useTheme();
   const [open, setOpen] = useState(defaultOpen);
+  // Les thèmes qui ont une info importante passent devant (ordre des thèmes conservé sinon)
+  const themes = [...report.themes].sort((a, b) => Number(hasTop(b)) - Number(hasTop(a)));
   const toggle = () => {
     tap();
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -112,10 +175,10 @@ export const HourCard = memo(function HourCard({
           </Text>
           <MaterialCommunityIcons name={open ? 'chevron-up' : 'chevron-down'} size={22} color={t.textFaint} />
         </View>
-        <Text style={[styles.headline, { color: t.text, fontSize: t.fs(16), lineHeight: t.fs(22) }]}>{report.headline}</Text>
+        <Text style={[styles.headline, { color: t.text, fontSize: t.fs(15.5), lineHeight: t.fs(22.5) }]}>{report.headline}</Text>
         {!open ? (
           <View style={styles.chips}>
-            {report.themes.map((th) => (
+            {themes.map((th) => (
               <View key={th.key} style={styles.chip}>
                 <View style={[styles.chipDot, { backgroundColor: THEME_COLORS[th.key] ?? THEME_COLORS.autre }]} />
                 <Text style={[styles.chipText, { color: t.textMuted }]}>
@@ -126,7 +189,7 @@ export const HourCard = memo(function HourCard({
           </View>
         ) : null}
       </Pressable>
-      {open ? report.themes.map((th) => <Theme key={th.key} theme={th} articles={articles} />) : null}
+      {open ? themes.map((th) => <Theme key={th.key} theme={th} articles={articles} />) : null}
     </View>
   );
 });
@@ -152,7 +215,7 @@ export function PendingCard({ items, since }: { items: HourArticle[]; since: num
           : 'Rapport 20 min après la fin de chaque heure.'}
       </Text>
       {shown.map((a) => (
-        <Breve key={a.id} breve={{ text: a.title, articles: [a.id] }} articles={{ [a.id]: a }} />
+        <SourceRow key={a.id} article={a} />
       ))}
       {items.length > VISIBLE ? (
         <Pressable
@@ -179,7 +242,7 @@ const styles = StyleSheet.create({
   hour: { fontSize: 15, fontWeight: '900', letterSpacing: 0.2, flex: 1 },
   count: { fontSize: 12.5, fontWeight: '700' },
   live: { width: 8, height: 8, borderRadius: 4 },
-  headline: { fontWeight: '800', letterSpacing: -0.2 },
+  headline: { fontWeight: '600', letterSpacing: -0.1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   chipDot: { width: 8, height: 8, borderRadius: 4 },
@@ -189,12 +252,14 @@ const styles = StyleSheet.create({
   themeHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
   themeBar: { width: 4, height: 14, borderRadius: 2 },
   themeLabel: { fontSize: 11.5, fontWeight: '900', letterSpacing: 0.8, flex: 1 },
-  paragraph: { fontWeight: '400' },
-  sourcesBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', paddingVertical: 2 },
-  sourcesText: { fontSize: 12.5, fontWeight: '600' },
-  breve: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 5, paddingRight: 4, borderRadius: 8 },
-  dot: { width: 7, height: 7, borderRadius: 4, marginTop: 7 },
-  breveText: { flex: 1, fontWeight: '500' },
+  breve: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 5, paddingRight: 4, borderRadius: 8 },
+  bullet: { width: 6, height: 6, borderRadius: 3, marginTop: 8 },
+  breveText: { flex: 1, fontWeight: '400' },
+  sources: { marginLeft: 2, paddingLeft: 12, borderLeftWidth: 2, marginBottom: 4 },
+  source: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 5, paddingRight: 4, borderRadius: 8 },
+  dot: { width: 7, height: 7, borderRadius: 4, marginTop: 6 },
+  sourceText: { flex: 1, fontWeight: '500' },
+  moreSmall: { fontWeight: '700', fontSize: 12.5 },
   more: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', paddingVertical: 2 },
   moreText: { fontWeight: '700', fontSize: 13 },
 });

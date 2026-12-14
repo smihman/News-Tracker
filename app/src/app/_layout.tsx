@@ -14,7 +14,8 @@ import { useTheme } from '../theme';
 /** Toucher une notification ouvre l'écran indiqué (ex. alerte d'action → Finance). */
 function openFromNotification(response: Notifications.NotificationResponse | null) {
   const url = response?.notification.request.content.data?.url;
-  if (typeof url === 'string' && url.startsWith('/')) router.navigate(url as never);
+  // '/essentiel' : ancienne adresse de L'essentiel (rappels programmés avant la v1.0.15)
+  if (typeof url === 'string' && url.startsWith('/')) router.navigate((url === '/essentiel' ? '/' : url) as never);
 }
 
 export default function RootLayout() {

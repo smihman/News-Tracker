@@ -20,6 +20,8 @@ export interface HourArticle {
 export interface HourBreve {
   text: string;
   articles: string[];
+  /** info importante ; false = secondaire (repliée). Absent : rapport d'avant le tri, tout est affiché. */
+  top?: boolean;
 }
 
 export interface HourTheme {

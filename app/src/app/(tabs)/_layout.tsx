@@ -15,7 +15,7 @@ const icon =
     <MaterialCommunityIcons name={focused ? on : off} size={25} color={color as string} />
   );
 
-/** Onglets : Aujourd'hui (principal) · L'essentiel · Fil · Finance · Réglages. */
+/** Onglets : L'essentiel (accueil) · Aujourd'hui · Fil · Finance · Réglages. */
 export default function TabsLayout() {
   const t = useTheme();
   // Barre de navigation Android (boutons ou geste) : on réserve explicitement sa hauteur
@@ -41,8 +41,8 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: t.bg },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Aujourd'hui", tabBarIcon: icon('clock-time-four', 'clock-time-four-outline') }} />
-      <Tabs.Screen name="essentiel" options={{ title: "L'essentiel", tabBarIcon: icon('creation', 'creation-outline') }} />
+      <Tabs.Screen name="index" options={{ title: "L'essentiel", tabBarIcon: icon('creation', 'creation-outline') }} />
+      <Tabs.Screen name="aujourdhui" options={{ title: "Aujourd'hui", tabBarIcon: icon('clock-time-four', 'clock-time-four-outline') }} />
       <Tabs.Screen name="feed" options={{ title: 'Fil', tabBarIcon: icon('newspaper-variant', 'newspaper-variant-outline') }} />
       <Tabs.Screen name="finance" options={{ title: 'Finance', tabBarIcon: icon('chart-line', 'chart-line-variant') }} />
       <Tabs.Screen name="settings" options={{ title: 'Réglages', tabBarIcon: icon('cog', 'cog-outline') }} />
