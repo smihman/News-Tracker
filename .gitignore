@@ -14,7 +14,9 @@ ios/
 *.keystore
 !debug.keystore
 
-# Clé de signature Android (ne jamais commiter)
+# Clé de signature Android et fichiers Firebase (ne jamais commiter)
 .secrets/
+google-services.json
+*firebase-adminsdk*.json
 *.p12
 *.jks

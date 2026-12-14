@@ -102,6 +102,19 @@ jobs:
         if: matrix.publish
         run: npx tsc --noEmit
 
+      # Alertes info urgentes (push Firebase) : sans ce secret, l'APK est construit sans push
+      - name: Firebase (google-services.json)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+            node -e "JSON.parse(require('fs').readFileSync('google-services.json','utf8'))" || { echo "::error::Secret GOOGLE_SERVICES_JSON : JSON invalide"; exit 1; }
+            echo "Firebase configuré : alertes push actives"
+          else
+            echo "::warning::Secret GOOGLE_SERVICES_JSON absent : APK sans alertes push"
+          fi
+
       - name: Génération du projet Android (prebuild)
         run: |
           npx expo prebuild --platform android --clean --no-install

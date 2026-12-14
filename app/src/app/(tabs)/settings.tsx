@@ -12,6 +12,7 @@ import { apiBase, updateSettings, useSettings, type CardStyle, type ThemePref } 
 import { useStore } from '../../lib/store';
 import { syncNow, syncStore, testApi } from '../../lib/sync';
 import { disableDigestNotifications, enableDigestNotifications } from '../../lib/notifications';
+import { disableUrgentAlerts, enableUrgentAlerts, pushAvailable } from '../../lib/push';
 import { SOURCES } from '../../lib/sources';
 import { checkForUpdate, currentVersion, installUpdate, useUpdateChecking } from '../../lib/updates';
 import { useTheme, type Theme } from '../../theme';
@@ -103,6 +104,18 @@ export default function SettingsScreen() {
       );
   };
 
+  const toggleAlerts = async (v: boolean) => {
+    tap();
+    if (!v) return disableUrgentAlerts();
+    const r = await enableUrgentAlerts();
+    if (r === 'denied')
+      Alert.alert(
+        'Notifications bloquées',
+        'Autorisez les notifications de Kiosque dans les paramètres Android (Applications → Kiosque → Notifications).',
+      );
+    else if (r === 'error') Alert.alert('Inscription impossible', 'Le serveur ne répond pas. Réessayez dans un moment.');
+  };
+
   const checkUpdate = async () => {
     tap();
     const u = await checkForUpdate(true);
@@ -177,7 +190,6 @@ export default function SettingsScreen() {
         />
         <Row
           t={t}
-          last
           icon="bell-ring-outline"
           label="Notification du digest"
           hint="À 7 h 10, 12 h 10 et 18 h 10, quand le résumé est prêt"
@@ -187,6 +199,26 @@ export default function SettingsScreen() {
               onValueChange={toggleNotifications}
               trackColor={{ true: t.accent, false: t.surfaceAlt }}
               thumbColor={s.digestNotifications ? t.onAccent : t.textFaint}
+            />
+          }
+        />
+        <Row
+          t={t}
+          last
+          icon="alarm-light-outline"
+          label="Alertes info urgentes"
+          hint={
+            pushAvailable
+              ? "Attentat, catastrophe, grande annonce… quelques-unes par jour au plus ; la nuit, seulement l'essentiel"
+              : 'Disponibles dans une prochaine version de l’app'
+          }
+          right={
+            <Switch
+              value={s.urgentAlerts}
+              disabled={!pushAvailable}
+              onValueChange={toggleAlerts}
+              trackColor={{ true: t.accent, false: t.surfaceAlt }}
+              thumbColor={s.urgentAlerts ? t.onAccent : t.textFaint}
             />
           }
         />

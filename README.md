@@ -15,11 +15,11 @@ app/                  application Expo / React Native (Android)
 
 | Onglet | Contenu |
 |---|---|
-| **Aujourd'hui** | Toute l'actualité du jour heure par heure (presse générale + indépendants), classée par thème avec une synthèse IA par thème ; infos de l'heure en cours en direct ; repart à zéro à minuit (bouton « Hier ») |
-| **L'essentiel** | Sélecteur Matin / Midi / Soir : résumé global de la période puis les « must see » (regards croisés, barre gauche ↔ droite) |
+| **L'essentiel** (accueil) | Sélecteur Matin / Midi / Soir : résumé global de la période puis les « must see » (regards croisés, barre gauche ↔ droite) |
+| **Aujourd'hui** | Toute l'actualité du jour heure par heure (presse générale + indépendants) : synthèse de l'heure en 2-3 phrases, puis une ligne par info importante et par thème, les infos secondaires repliées sous « + N autres » ; infos de l'heure en cours en direct ; repart à zéro à minuit (bouton « Hier ») |
 | **Fil** | Encart « En bref », tous les articles, filtres par bord et par média, recherche sur 90 jours |
 | **Finance** | Mes actions (analyse IA par ticker + alertes), analyse IA des marchés, taux BCE, fil des sources économiques |
-| **Réglages** | Médias suivis, mes actions, notifications, affichage, serveur, mises à jour |
+| **Réglages** | Médias suivis, mes actions, notifications (digest, alertes info urgentes), affichage, serveur, mises à jour |
 
 Chaque push sur `main` qui touche `app/` ou `shared/` compile un APK et le publie dans les
 [Releases](../../releases). L'app détecte elle-même les nouvelles versions (*Réglages → Application*).
@@ -33,6 +33,7 @@ Chaque push sur `main` qui touche `app/` ou `shared/` compile un APK et le publi
 | Secret | `ANDROID_KEYSTORE_BASE64` | contenu de `.secrets/ANDROID_KEYSTORE_BASE64.txt` | signer l'APK |
 | Secret | `ANDROID_KEYSTORE_PASSWORD` | contenu de `.secrets/ANDROID_KEYSTORE_PASSWORD.txt` | signer l'APK |
 | Secret | `CLOUDFLARE_API_TOKEN` | jeton API Cloudflare | déployer le Worker (facultatif) |
+| Secret | `GOOGLE_SERVICES_JSON` | contenu du fichier `google-services.json` (Firebase) | alertes info urgentes (facultatif) |
 | Variable | `API_URL` | URL du Worker | facultatif, par défaut `https://news-worker.smihman.workers.dev` |
 
 > Sauvegardez le dossier `.secrets/` (gestionnaire de mots de passe, clé USB…). Sans la clé de signature,
@@ -58,7 +59,24 @@ npm run deploy                   # déploiement manuel (sinon : GitHub Actions)
 | `GET /usage?days=7` | Consommation IA (tokens, coût estimé) |
 | `GET /hourly[?day=hier]` | Rapports heure par heure du jour (ou de la veille) + infos en cours |
 | `GET /tickers/brief?t=NVDA:Nvidia,AAPL:Apple` | Analyse IA des actions suivies (cache 2 h, 24 analyses IA/jour max) |
+| `GET /alerts` | Alertes info envoyées ces 2 derniers jours |
+| `POST /push/register` · `POST /push/unregister` | Inscription d'un téléphone aux alertes (`{"token": "<jeton Firebase>"}`) |
 | `POST /admin/refresh[?source=id]` · `POST /admin/digest?kind=…` | Actions manuelles (`Authorization: Bearer <ADMIN_TOKEN>`) |
+| `POST /admin/alerts[?hours=12]` · `POST /admin/push-test` | Examen à blanc des sujets en cours · notification d'essai |
+
+### Alertes info urgentes
+
+À chaque passage du cron, les titres des 2 dernières heures sont regroupés par sujet. Un sujet repris par 3 médias
+(ou 2 avec un mot d'urgence : attentat, séisme, démission…) est soumis à Workers AI, qui décide s'il mérite une alerte
+(« majeur » ou « grande annonce »). Garde-fous : 6 alertes par jour au plus (`ALERTS_MAX_PER_DAY`), la nuit
+(23 h → 7 h) seulement le niveau « majeur », une catastrophe à l'étranger seulement au-delà de 100 morts, jamais
+deux alertes sur le même événement. Rien n'est examiné tant qu'aucun téléphone n'est inscrit.
+
+Envoi direct par Firebase Cloud Messaging (gratuit) : le Worker a besoin du compte de service Firebase.
+
+```bash
+cd worker && npx wrangler secret put FCM_SERVICE_ACCOUNT < chemin/vers/compte-de-service.json
+```
 
 ### IA
 

@@ -5,17 +5,33 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { openLink } from '../lib/actions';
 import { setTickerAlertsTask } from '../lib/background';
 import { cleanImageCacheIfDue } from '../lib/images';
 import { restoreDigestNotifications } from '../lib/notifications';
+import { restoreUrgentAlerts } from '../lib/push';
 import { settingsStore } from '../lib/settings';
 import { useTheme } from '../theme';
 
-/** Toucher une notification ouvre l'écran indiqué (ex. alerte d'action → Finance). */
-function openFromNotification(response: Notifications.NotificationResponse | null) {
-  const url = response?.notification.request.content.data?.url;
+let lastHandled = '';
+
+/**
+ * Toucher une notification ouvre l'écran indiqué (ex. alerte d'action → Finance) ;
+ * une alerte info ouvre en plus l'article de référence.
+ */
+function openFromNotification(response: Notifications.NotificationResponse | null, toolbarColor: string) {
+  if (!response) return;
+  // La même notification peut arriver par les deux voies (lancement et écouteur) : une seule ouverture
+  const id = response.notification.request.identifier;
+  if (id === lastHandled) return;
+  lastHandled = id;
+  const data = response.notification.request.content.data ?? {};
+  const url = data.url;
   // '/essentiel' : ancienne adresse de L'essentiel (rappels programmés avant la v1.0.15)
   if (typeof url === 'string' && url.startsWith('/')) router.navigate((url === '/essentiel' ? '/' : url) as never);
+  if (typeof data.article === 'string' && /^https?:\/\//.test(data.article)) void openLink(data.article, toolbarColor);
+  // Traitée : on l'oublie, sinon elle serait rejouée au prochain lancement
+  Notifications.clearLastNotificationResponse();
 }
 
 export default function RootLayout() {
@@ -30,9 +46,17 @@ export default function RootLayout() {
     void cleanImageCacheIfDue();
     // La tâche d'alertes est réenregistrée à chaque lancement (sans effet si déjà active)
     void setTickerAlertsTask(settingsStore.get().tickerAlerts).catch(() => {});
-    void Notifications.getLastNotificationResponseAsync().then(openFromNotification);
-    const sub = Notifications.addNotificationResponseReceivedListener(openFromNotification);
-    return () => sub.remove();
+    const stopAlerts = restoreUrgentAlerts();
+    // Lancement par une notification : on attend que la navigation soit prête
+    const launch = Notifications.getLastNotificationResponse();
+    const timer = setTimeout(() => openFromNotification(launch, t.surface), 250);
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => openFromNotification(r, t.surface));
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+      stopAlerts();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule fois au lancement
   }, []);
 
   const header = (title: string) => ({

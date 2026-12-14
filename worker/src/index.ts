@@ -1,4 +1,6 @@
 import { geminiBudget } from './ai.ts';
+import { ALERT_CHANNEL, listAlerts, runAlerts } from './alerts.ts';
+import { registerDevice, sendPush, unregisterDevice, validToken } from './push.ts';
 import { currentEdition, generateDigest, listDigests, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
 import { refreshNow, runScheduled, type Env } from './refresh.ts';
 import { parseTickers, tickerBrief } from './tickers.ts';
@@ -135,7 +137,7 @@ export default {
 
     try {
       if (req.method === 'GET' && url.pathname === '/') {
-        return json({ name: 'news-worker', endpoints: ['/sources', '/articles', '/digest?kind=general|finance', '/digests', '/usage?days=7', '/tickers/brief?t=NVDA:Nvidia', '/hourly?day=hier'] });
+        return json({ name: 'news-worker', endpoints: ['/sources', '/articles', '/digest?kind=general|finance', '/digests', '/usage?days=7', '/tickers/brief?t=NVDA:Nvidia', '/hourly?day=hier', '/alerts'] });
       }
       if (req.method === 'GET' && url.pathname === '/sources') return await listSources(env);
       if (req.method === 'GET' && url.pathname === '/articles') return await listArticles(env, url);
@@ -170,6 +172,18 @@ export default {
         return json({ digests: await listDigests(env, kind, limit) }, 200, { 'Cache-Control': 'public, max-age=120' });
       }
 
+      // Alertes info urgentes : dernières alertes, et inscription du téléphone (jeton Firebase)
+      if (req.method === 'GET' && url.pathname === '/alerts') {
+        return json({ alerts: await listAlerts(env, Date.now()) }, 200, { 'Cache-Control': 'public, max-age=60' });
+      }
+      if (req.method === 'POST' && (url.pathname === '/push/register' || url.pathname === '/push/unregister')) {
+        const body = (await req.json().catch(() => ({}))) as { token?: unknown };
+        if (!validToken(body.token)) return json({ error: 'jeton invalide' }, 400);
+        if (url.pathname === '/push/register') await registerDevice(env, body.token, Date.now());
+        else await unregisterDevice(env, body.token);
+        return json({ ok: true });
+      }
+
       // « Mes actions » : t=NVDA:Nvidia,AAPL:Apple (12 max)
       if (req.method === 'GET' && url.pathname === '/tickers/brief') {
         const tickers = parseTickers(url.searchParams.get('t'));
@@ -180,6 +194,24 @@ export default {
       if (req.method === 'POST' && url.pathname === '/admin/tickers') {
         if (!authorized) return json({ error: 'unauthorized' }, 401);
         return json(await tickerBrief(env, parseTickers(url.searchParams.get('t')), Date.now(), true));
+      }
+      // Examen des sujets en cours sans rien envoyer (?dry=0 pour envoyer pour de vrai)
+      if (req.method === 'POST' && url.pathname === '/admin/alerts') {
+        if (!authorized) return json({ error: 'unauthorized' }, 401);
+        const hours = Math.min(Number(url.searchParams.get('hours')) || 0, 24);
+        return json(await runAlerts(env, Date.now(), { dry: url.searchParams.get('dry') !== '0', windowMs: hours * 3_600_000 }));
+      }
+      // Notification d'essai vers tous les téléphones inscrits
+      if (req.method === 'POST' && url.pathname === '/admin/push-test') {
+        if (!authorized) return json({ error: 'unauthorized' }, 401);
+        return json(
+          await sendPush(env, {
+            title: 'Kiosque : alertes activées',
+            body: 'Vous recevrez ici les informations urgentes et les grandes annonces.',
+            channelId: ALERT_CHANNEL,
+            data: { url: '/aujourdhui' },
+          }),
+        );
       }
       if (req.method === 'POST' && url.pathname === '/admin/refresh') {
         if (!authorized) return json({ error: 'unauthorized' }, 401);

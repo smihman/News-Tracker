@@ -23,6 +23,12 @@ export interface Settings {
   tickerAlerts: boolean;
   /** encart « En bref » replié en haut du Fil */
   briefCollapsed: boolean;
+  /** alertes info urgentes (push Firebase) */
+  urgentAlerts: boolean;
+  /** l'utilisateur a déjà répondu à la proposition d'activer les alertes */
+  alertsAsked: boolean;
+  /** dernier jeton Firebase inscrit auprès du serveur */
+  pushToken: string;
 }
 
 /** Serveur par défaut : celui du dépôt (surchargeable par la variable GitHub API_URL). */
@@ -42,6 +48,9 @@ const DEFAULTS: Settings = {
   tickers: [],
   tickerAlerts: false,
   briefCollapsed: false,
+  urgentAlerts: false,
+  alertsAsked: false,
+  pushToken: '',
 };
 
 function load(): Settings {

@@ -6,9 +6,14 @@ import type { Article } from './db';
 import { settingsStore, updateSettings } from './settings';
 import { SOURCES_BY_ID } from './sources';
 
-export async function openArticle(a: Article, toolbarColor: string) {
+export function openArticle(a: Article, toolbarColor: string) {
+  return openLink(a.url, toolbarColor);
+}
+
+/** Ouvre une page dans l'onglet de navigateur intégré (Custom Tab), sinon dans le navigateur. */
+export async function openLink(url: string, toolbarColor: string) {
   try {
-    await WebBrowser.openBrowserAsync(a.url, {
+    await WebBrowser.openBrowserAsync(url, {
       toolbarColor,
       showTitle: true,
       enableBarCollapsing: true,
@@ -16,7 +21,7 @@ export async function openArticle(a: Article, toolbarColor: string) {
       createTask: false,
     });
   } catch {
-    await Linking.openURL(a.url);
+    await Linking.openURL(url);
   }
 }
 

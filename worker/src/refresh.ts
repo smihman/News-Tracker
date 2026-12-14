@@ -1,9 +1,10 @@
 import { adaptItems, articleId, fetchFeed, fetchOgImage, FeedError } from '../../shared/feed/feed.ts';
-import { dueEdition, runDigests, type DigestEnv } from './digest.ts';
+import { runAlerts, type AlertEnv } from './alerts.ts';
+import { dueEdition, runDigests } from './digest.ts';
 import { runHourly } from './hourly.ts';
 import { SOURCES, type Source } from './sources.ts';
 
-export interface Env extends DigestEnv {
+export interface Env extends AlertEnv {
   BATCH_SIZE?: string;
   REFRESH_MINUTES?: string;
   RETENTION_DAYS?: string;
@@ -128,6 +129,14 @@ export async function runScheduled(env: Env, now: number): Promise<RefreshOutcom
     if (line) console.log('[heure] ' + line);
   } catch (e) {
     console.warn('[heure] ERREUR ' + (e instanceof Error ? e.message : e));
+  }
+
+  // Alertes info urgentes (rien sans téléphone inscrit ; l'IA n'est appelée que pour un sujet candidat)
+  try {
+    const run = await runAlerts(env, now);
+    if (run?.candidates) console.log(`[alerte] ${run.candidates} sujet(s) examiné(s), ${run.decided.length} retenu(s)`);
+  } catch (e) {
+    console.warn('[alerte] ERREUR ' + (e instanceof Error ? e.message : e));
   }
 
   // Purge quotidienne (vers 3 h UTC)

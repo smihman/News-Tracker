@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { tap } from '../lib/actions';
 import { enableDigestNotifications } from '../lib/notifications';
+import { enableUrgentAlerts, pushAvailable } from '../lib/push';
 import { updateSettings, useSettings } from '../lib/settings';
 import { installUpdate, useUpdate } from '../lib/updates';
 import { useTheme } from '../theme';
@@ -76,6 +77,28 @@ export function NotificationPrompt() {
         },
       }}
       secondary={{ label: 'Plus tard', onPress: () => updateSettings({ notificationsAsked: true }) }}
+    />
+  );
+}
+
+/** Proposition (une seule fois, après celle du digest) d'activer les alertes info urgentes. */
+export function AlertsPrompt() {
+  const notificationsAsked = useSettings((s) => s.notificationsAsked);
+  const asked = useSettings((s) => s.alertsAsked);
+  if (!pushAvailable || asked || !notificationsAsked) return null;
+  return (
+    <Banner
+      icon="alarm-light-outline"
+      title="Être alerté des infos urgentes ?"
+      text="Attentat, catastrophe, chute du gouvernement, grande annonce… Quelques alertes par jour au plus ; la nuit, seulement l'essentiel."
+      primary={{
+        label: 'Activer',
+        onPress: () => {
+          tap();
+          void enableUrgentAlerts();
+        },
+      }}
+      secondary={{ label: 'Non merci', onPress: () => updateSettings({ alertsAsked: true }) }}
     />
   );
 }

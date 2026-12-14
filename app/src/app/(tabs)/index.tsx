@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { NotificationPrompt, UpdateBanner } from '../../components/Banners';
+import { AlertsPrompt, NotificationPrompt, UpdateBanner } from '../../components/Banners';
 import { DigestBody } from '../../components/DigestBody';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { EmptyState, Skeleton } from '../../components/States';
@@ -104,6 +104,7 @@ export default function EssentielScreen() {
       </ScreenHeader>
       <UpdateBanner />
       {hasApi ? <NotificationPrompt /> : null}
+      {hasApi ? <AlertsPrompt /> : null}
       <View>{body}</View>
     </ScrollView>
   );
