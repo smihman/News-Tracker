@@ -10,6 +10,8 @@ const EDITIONS: Edition[] = ['matin', 'midi', 'soir'];
 export interface DigestEnv extends AiEnv {
   DB: D1Database;
   DIGEST_TIMES?: string;
+  /** « gemini » : les résumés du jour sont rédigés par Gemini d'abord (sous plafond), Workers AI en secours */
+  DIGEST_AI?: string;
 }
 
 export interface DigestTopic {
@@ -256,8 +258,11 @@ export async function generateDigest(env: DigestEnv, kind: DigestKind, edition: 
     .join('\n');
 
   const fx = kind === 'finance' ? await fetchFx() : null;
+  // Résumés du jour : Gemini d'abord si DIGEST_AI = « gemini » ; au-delà du plafond ou en cas de panne,
+  // generate() repasse automatiquement sur Workers AI (gratuit)
+  const aiEnv = env.DIGEST_AI === 'gemini' && !env.AI_FORCE ? { ...env, GEMINI_ROLE: 'primary' } : env;
   const { text, model, usage } = await generate(
-    env,
+    aiEnv,
     kind === 'general' ? SYSTEM_GENERAL : SYSTEM_FINANCE,
     kind === 'general' ? promptGeneral(lines, edition, hours) : promptFinance(lines, edition, hours, fx),
     3000,

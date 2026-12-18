@@ -5,6 +5,7 @@ import { createStore, useStore } from './store';
 
 export type CardStyle = 'mixte' | 'grandes' | 'compactes';
 export type ThemePref = 'auto' | 'clair' | 'sombre';
+export type FinanceView = 'marches' | 'portefeuille';
 
 export interface Settings {
   disabledSources: string[];
@@ -29,6 +30,8 @@ export interface Settings {
   alertsAsked: boolean;
   /** dernier jeton Firebase inscrit auprès du serveur */
   pushToken: string;
+  /** onglet Finance : dernière sous-page ouverte */
+  financeView: FinanceView;
 }
 
 /** Serveur par défaut : celui du dépôt (surchargeable par la variable GitHub API_URL). */
@@ -51,6 +54,7 @@ const DEFAULTS: Settings = {
   urgentAlerts: false,
   alertsAsked: false,
   pushToken: '',
+  financeView: 'marches',
 };
 
 function load(): Settings {

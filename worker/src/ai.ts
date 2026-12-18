@@ -1,6 +1,7 @@
 // Appel d'un modèle de langage :
 // - Workers AI (allocation gratuite quotidienne de Cloudflare) par défaut,
-// - Gemini (Google AI Studio) en secours si GEMINI_API_KEY est défini, sous plafond mensuel
+// - Gemini (Google AI Studio) si GEMINI_API_KEY est défini : en premier pour les résumés du jour
+//   (DIGEST_AI = « gemini »), en secours ailleurs ; toujours sous plafond mensuel
 //   GEMINI_BUDGET_EUR (dépense estimée et enregistrée dans D1, coupure à 90 % du plafond).
 // Chaque appel renvoie et enregistre sa consommation de tokens.
 

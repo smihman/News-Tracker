@@ -270,8 +270,9 @@ export default {
         if (!authorized) return json({ error: 'unauthorized' }, 401);
         return json(
           await sendPush(env, {
-            title: 'Kiosque : alertes activées',
-            body: 'Vous recevrez ici les informations urgentes et les grandes annonces.',
+            title: 'Kiosque : test des alertes',
+            // Heure d'envoi : permet de reconnaître ce test parmi d'éventuels précédents
+            body: `Envoyé à ${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(new Date())}. Les informations urgentes et les grandes annonces arriveront ici.`,
             channelId: ALERT_CHANNEL,
             data: { url: '/aujourdhui' },
           }),

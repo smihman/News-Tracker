@@ -134,7 +134,7 @@ export async function checkTickerAlerts(): Promise<number> {
     if (seen.has(k)) continue;
     seen.add(k);
     const body = t.summary.length > 180 ? `${t.summary.slice(0, 177).replace(/\s+\S*$/, '')}…` : t.summary;
-    await notifyNow(`${t.symbol}${t.name ? ` · ${t.name}` : ''} : actu importante`, body, '/finance');
+    await notifyNow(`${t.symbol}${t.name ? ` · ${t.name}` : ''} : actu importante`, body, '/finance?vue=portefeuille');
     sent++;
   }
   saveSeen(seen);

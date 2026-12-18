@@ -32,6 +32,10 @@
     "AI_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
     "AI_FALLBACK_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
 
+    // Les 6 résumés du jour (L'essentiel, Finance) sont rédigés par Gemini, Workers AI en secours.
+    // Le reste (heure par heure, alertes, Mes actions) reste sur Workers AI. "workers" : tout sur Workers AI.
+    "DIGEST_AI": "gemini",
+
     // Plafond Gemini : au-delà de 90 % du budget mensuel, Gemini n'est plus appelé (repli Workers AI, gratuit).
     // Prix en $ par million de tokens, volontairement surestimés pour ne jamais dépasser le plafond.
     "GEMINI_BUDGET_EUR": "5",
@@ -44,6 +48,7 @@
     "TICKER_BRIEFS_PER_DAY": "24",
     "ALERTS_MAX_PER_DAY": "6"
   }
-  // Secrets : ADMIN_TOKEN (obligatoire), GEMINI_API_KEY (facultatif : Gemini en secours si Workers AI échoue).
-  // Pour faire passer Gemini en premier : ajouter "GEMINI_ROLE": "primary" dans vars.
+  // Secrets : ADMIN_TOKEN (obligatoire), GEMINI_API_KEY (facultatif : résumés du jour, et secours si Workers AI échoue),
+  // FCM_SERVICE_ACCOUNT (facultatif : alertes push).
+  // Pour faire passer Gemini en premier partout (y compris Mes actions) : ajouter "GEMINI_ROLE": "primary" dans vars.
 }

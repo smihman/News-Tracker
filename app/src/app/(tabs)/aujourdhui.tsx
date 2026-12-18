@@ -1,16 +1,15 @@
 import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 
 import { HourCard, PendingCard } from '../../components/HourCard';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { Segmented } from '../../components/Segmented';
 import { EmptyState, Skeleton } from '../../components/States';
-import { tap } from '../../lib/actions';
 import { useHourly, type HourlyDay, type HourReport } from '../../lib/hourly';
 import { syncIfStale } from '../../lib/sync';
 import { longDate, useNow } from '../../lib/time';
-import { hoverProps } from '../../lib/web';
 import { useTheme } from '../../theme';
 
 type Item = { kind: 'pending' } | { kind: 'hour'; report: HourReport };
@@ -46,20 +45,14 @@ export default function TodayScreen() {
   const header = (
     <View>
       <ScreenHeader title={day === 'today' ? "Aujourd'hui" : 'Hier'} subtitle={subtitle}>
-        <View style={[styles.switch, { backgroundColor: t.surfaceAlt }]}>
-          {(['today', 'hier'] as HourlyDay[]).map((d) => (
-            <Pressable {...hoverProps}
-              key={d}
-              onPress={() => {
-                tap();
-                setDay(d);
-              }}
-              style={[styles.switchItem, day === d && { backgroundColor: t.surface, elevation: 2 }]}
-            >
-              <Text style={[styles.switchText, { color: day === d ? t.text : t.textMuted }]}>{d === 'today' ? "Aujourd'hui" : 'Hier'}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <Segmented<HourlyDay>
+          items={[
+            { key: 'today', label: "Aujourd'hui" },
+            { key: 'hier', label: 'Hier' },
+          ]}
+          value={day}
+          onChange={setDay}
+        />
       </ScreenHeader>
     </View>
   );
@@ -125,7 +118,4 @@ export default function TodayScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   list: { paddingBottom: 24 },
-  switch: { flexDirection: 'row', borderRadius: 14, padding: 4, marginHorizontal: 12, marginTop: 2 },
-  switchItem: { flex: 1, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  switchText: { fontSize: 14, fontWeight: '700' },
 });

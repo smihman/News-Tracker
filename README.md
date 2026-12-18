@@ -18,7 +18,7 @@ app/                  application Expo / React Native (Android)
 | **L'essentiel** (accueil) | Sélecteur Matin / Midi / Soir : résumé global de la période puis les « must see » (regards croisés, barre gauche ↔ droite) |
 | **Aujourd'hui** | Toute l'actualité du jour heure par heure (presse générale + indépendants) : synthèse de l'heure en 2-3 phrases, puis une ligne par info importante et par thème, les infos secondaires repliées sous « + N autres » ; infos de l'heure en cours en direct ; repart à zéro à minuit (bouton « Hier ») |
 | **Fil** | Encart « En bref », tous les articles, filtres par bord et par média, recherche sur 90 jours |
-| **Finance** | Mes actions (analyse IA par ticker + alertes), analyse IA des marchés, taux BCE, fil des sources économiques |
+| **Finance** | Deux sous-pages en haut de l'écran : **Marchés** (analyse IA des marchés, taux BCE, fil des sources économiques) · **Mon portefeuille** (Mes actions : analyse IA par ticker + alertes) |
 | **Réglages** | Médias suivis, mes actions, notifications (digest, alertes info urgentes), affichage, serveur, mises à jour |
 
 Chaque push sur `main` qui touche `app/` ou `shared/` compile un APK et le publie dans les
@@ -119,10 +119,12 @@ cd worker && npx wrangler secret put FCM_SERVICE_ACCOUNT < chemin/vers/compte-de
 
 ### IA
 
-Par défaut, les digests utilisent **Workers AI** (Mistral Small 3.1), dans l'allocation gratuite quotidienne de Cloudflare.
+Les **6 résumés du jour** (L'essentiel et Finance, à 7 h, 12 h et 18 h) sont rédigés par **Gemini Flash-Lite**
+(`DIGEST_AI: "gemini"` dans `wrangler.jsonc`), sous le plafond ci-dessous. Tout le reste (heure par heure, alertes,
+Mes actions) utilise **Workers AI** (Mistral Small 3.1), dans l'allocation gratuite quotidienne de Cloudflare.
 
-Ordre de secours : **Workers AI (Mistral) → Gemini Flash-Lite → Workers AI (Llama 3.3 70B)**. Gemini n'intervient
-que si une clé est configurée (offre gratuite de Google AI Studio) :
+Ordre de secours ailleurs : **Workers AI (Mistral) → Gemini Flash-Lite → Workers AI (Llama 3.3 70B)**. Gemini n'intervient
+que si une clé est configurée (Google AI Studio) :
 
 ```bash
 cd worker && npx wrangler secret put GEMINI_API_KEY
@@ -132,7 +134,7 @@ cd worker && npx wrangler secret put GEMINI_API_KEY
 volontairement surestimés), enregistrée dans D1, et Gemini n'est plus appelé au-delà de 90 % du plafond ni au-delà
 de 20 appels par jour : les digests repassent alors sur Workers AI (gratuit). État du budget : `GET /usage`.
 
-Pour faire passer Gemini en premier : `"GEMINI_ROLE": "primary"` dans les `vars` de `wrangler.jsonc`.
+Pour faire passer Gemini en premier partout (Mes actions compris) : `"GEMINI_ROLE": "primary"` dans les `vars`.
 Test : `POST /admin/digest?kind=general&provider=gemini` · consommation : `GET /usage?days=7`.
 
 Horaires des éditions : variable `DIGEST_TIMES` de `wrangler.jsonc` (heure de Paris).
