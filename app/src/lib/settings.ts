@@ -6,7 +6,7 @@ import { createStore, useStore } from './store';
 export type CardStyle = 'mixte' | 'grandes' | 'compactes';
 export type ThemePref = 'auto' | 'clair' | 'sombre';
 export type FinanceView = 'marches' | 'portefeuille';
-export type TodayView = 'sujets' | 'heures';
+export type FeedView = 'heures' | 'articles';
 
 export interface Settings {
   disabledSources: string[];
@@ -23,8 +23,6 @@ export interface Settings {
   tickers: { symbol: string; name: string }[];
   /** notification quand une action a une actualité importante */
   tickerAlerts: boolean;
-  /** encart « En bref » replié en haut du Fil */
-  briefCollapsed: boolean;
   /** alertes info urgentes (push Firebase) */
   urgentAlerts: boolean;
   /** l'utilisateur a déjà répondu à la proposition d'activer les alertes */
@@ -33,11 +31,11 @@ export interface Settings {
   pushToken: string;
   /** onglet Finance : dernière sous-page ouverte */
   financeView: FinanceView;
-  /** onglet Aujourd'hui : vue par sujets ou heure par heure */
-  todayView: TodayView;
-  /** thèmes masqués (Aujourd'hui, « Le point ») */
+  /** Fil : heure par heure (par défaut) ou tous les articles */
+  feedView: FeedView;
+  /** thèmes masqués (L'essentiel, heure par heure, « Le point ») */
   hiddenThemes: string[];
-  /** n'afficher que les infos importantes (Aujourd'hui) */
+  /** n'afficher que les infos importantes (L'essentiel, heure par heure) */
   importantOnly: boolean;
   /** « Le point » : heures de la notification (0-23), vide = désactivé */
   pointHours: number[];
@@ -63,12 +61,11 @@ const DEFAULTS: Settings = {
   notificationsAsked: false,
   tickers: [],
   tickerAlerts: false,
-  briefCollapsed: false,
   urgentAlerts: false,
   alertsAsked: false,
   pushToken: '',
   financeView: 'marches',
-  todayView: 'sujets',
+  feedView: 'heures',
   hiddenThemes: [],
   importantOnly: false,
   pointHours: [],

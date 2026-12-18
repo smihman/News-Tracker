@@ -1,20 +1,25 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ArticleRow } from '../../components/ArticleRow';
 import type { CardVariant } from '../../components/ArticleCard';
-import { BriefCard } from '../../components/BriefCard';
 import { FadeIn } from '../../components/FadeIn';
 import { FilterChips } from '../../components/FilterChips';
+import { DayPill, RoundButton } from '../../components/HeaderButtons';
+import { HourlyTimeline } from '../../components/HourlyTimeline';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
+import { usePlayerInset } from '../../components/Listen';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { Segmented } from '../../components/Segmented';
 import { EmptyState, Skeleton } from '../../components/States';
+import { ThemeFilter } from '../../components/ThemeFilter';
 import { tap } from '../../lib/actions';
 import type { Article } from '../../lib/db';
-import { useSettings } from '../../lib/settings';
+import type { HourlyDay } from '../../lib/hourly';
+import { updateSettings, useSettings, type FeedView } from '../../lib/settings';
 import { SOURCES, sourcesForFilter, type FilterKey } from '../../lib/sources';
 import { useStore } from '../../lib/store';
 import { syncIfStale, syncNow, syncStore } from '../../lib/sync';
@@ -23,9 +28,26 @@ import { useArticles } from '../../lib/useArticles';
 import { hoverProps } from '../../lib/web';
 import { useTheme } from '../../theme';
 
+/**
+ * Fil : tout ce qui est sorti, dans l'ordre du temps. « Heure par heure » (par défaut) : la journée
+ * résumée heure par heure ; « Articles » : tous les articles, filtres par bord et par média, recherche.
+ */
 export default function FeedScreen() {
   const t = useTheme();
   const now = useNow();
+  const view = useSettings((s) => s.feedView);
+  const params = useLocalSearchParams<{ vue?: string }>();
+  const [day, setDay] = useState<HourlyDay>('today');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const hidden = useSettings((s) => s.hiddenThemes);
+  const importantOnly = useSettings((s) => s.importantOnly);
+  const inset = usePlayerInset();
+
+  // Lien « /feed?vue=heures » (ancien onglet Aujourd'hui, notifications)
+  // (appliqué une fois par valeur, sans toucher aux paramètres : la navigation n'est pas encore prête au démarrage)
+  useEffect(() => {
+    if (params.vue === 'heures' || params.vue === 'articles') updateSettings({ feedView: params.vue });
+  }, [params.vue]);
 
   // --- Filtres & recherche
   const [filter, setFilter] = useState<FilterKey>('tout');
@@ -128,6 +150,57 @@ export default function FeedScreen() {
     return <EmptyState icon="newspaper-variant-outline" title="Rien pour l'instant" action={{ label: 'Actualiser', onPress: onRefresh }} />;
   })();
 
+  const switcher = (
+    <Segmented<FeedView>
+      items={[
+        { key: 'heures', label: 'Heure par heure' },
+        { key: 'articles', label: 'Articles' },
+      ]}
+      value={view}
+      onChange={(v) => updateSettings({ feedView: v })}
+    />
+  );
+
+  if (view === 'heures')
+    return (
+      <View style={[styles.screen, { backgroundColor: t.bg }]}>
+        <HourlyTimeline
+          day={day}
+          header={
+            <View>
+              <ScreenHeader
+                title={day === 'today' ? 'Fil' : 'Hier'}
+                subtitle={day === 'today' ? longDate(now) : 'La journée d’hier, heure par heure'}
+                right={
+                  <View style={styles.actions}>
+                    <DayPill day={day} onChange={setDay} />
+                    <RoundButton
+                      icon="tune-variant"
+                      label="Filtrer les thèmes"
+                      active={filterOpen || hidden.length > 0 || importantOnly}
+                      onPress={() => setFilterOpen(!filterOpen)}
+                    />
+                    <RoundButton
+                      icon="magnify"
+                      label="Rechercher"
+                      onPress={() => {
+                        updateSettings({ feedView: 'articles' });
+                        setSearchOpen(true);
+                      }}
+                    />
+                  </View>
+                }
+              >
+                {switcher}
+              </ScreenHeader>
+              {filterOpen ? <ThemeFilter /> : null}
+              <View style={styles.gap} />
+            </View>
+          }
+        />
+      </View>
+    );
+
   return (
     <View style={[styles.screen, { backgroundColor: t.bg }]}>
       <View onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)}>
@@ -146,6 +219,7 @@ export default function FeedScreen() {
           />
         }
       >
+        {searchOpen ? null : <View style={styles.switcher}>{switcher}</View>}
         {searchOpen ? (
           <View style={[styles.search, { backgroundColor: t.surfaceAlt }]}>
             <Icon name="magnify" size={20} color={t.textMuted} />
@@ -174,7 +248,7 @@ export default function FeedScreen() {
           <ArticleRow article={item} variant={variantFor(item, index)} now={now} onSourcePress={onSourcePress} />
         )}
         extraData={`${now}|${cardStyle}`}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: 24 + inset }]}
         onEndReached={loadMore}
         onEndReachedThreshold={0.6}
         onScroll={(e) => {
@@ -186,7 +260,6 @@ export default function FeedScreen() {
           <RefreshControl refreshing={pulling} onRefresh={onRefresh} colors={[t.accent]} progressBackgroundColor={t.surface} />
         }
         ListEmptyComponent={empty}
-        ListHeaderComponent={filter === 'tout' && !searchOpen ? <BriefCard now={now} /> : null}
         ListFooterComponent={
           loadingMore ? (
             <ActivityIndicator color={t.accent} style={styles.footer} />
@@ -212,6 +285,9 @@ export default function FeedScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  gap: { height: 10 },
+  switcher: { marginBottom: 10 },
   listContent: { paddingTop: 6, paddingBottom: 24 },
   search: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginBottom: 10, paddingHorizontal: 14, height: 48, borderRadius: 24, gap: 8 },
   searchInput: { flex: 1, height: 48 },

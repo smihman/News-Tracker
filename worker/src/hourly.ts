@@ -49,11 +49,20 @@ export interface HourReport {
   model: string | null;
   /** brèves rangées par sujet (stories.ts) */
   storied?: boolean;
+  /** fin de la période couverte (rapport de nuit : 1 h → 6 h) ; absent = une heure */
+  endHour?: number;
 }
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DELAY_MS = 20 * MIN;
+
+/** La nuit (1 h → 6 h, peu d'infos) : un seul rapport, rédigé à 6 h 20. Économise 4 appels IA par nuit. */
+export const NIGHT_START = 1;
+export const NIGHT_END = 6;
+/** Nombre d'heures couvertes par le rapport qui commence à `hour`. */
+export const spanOf = (hour: number) => (hour === NIGHT_START ? NIGHT_END - NIGHT_START : 1);
+const inNight = (h: number) => h > NIGHT_START && h < NIGHT_END;
 
 // ---------- Génération ----------
 
@@ -74,9 +83,9 @@ const SRC_IN = `source_id IN (${GENERAL_IDS.map(() => '?').join(',')})`;
  * c'est-à-dire publiés plus tôt mais arrivés (flux lu en retard) après le rapport de leur heure.
  * Sans ce rattrapage, ces articles n'apparaîtraient dans aucun rapport.
  */
-async function hourRows(env: DigestEnv, day: string, hour: number): Promise<Row[]> {
+async function hourRows(env: DigestEnv, day: string, hour: number, span = 1): Promise<Row[]> {
   const start = hourStart(day, hour);
-  const end = start + HOUR;
+  const end = start + span * HOUR;
   const { results } = await env.DB.prepare(
     `SELECT id, source_id, title, summary, published_at, fetched_at FROM articles
      WHERE published_at >= ? AND published_at < ? AND ${SRC_IN} ORDER BY published_at ASC LIMIT 200`,
@@ -100,7 +109,10 @@ async function hourRows(env: DigestEnv, day: string, hour: number): Promise<Row[
       .bind(lastGen, start, start - 24 * HOUR, ...GENERAL_IDS)
       .all<Row>();
     late = cand.filter((r) => {
-      const at = reportAt.get(`${parisDay(r.published_at)}:${parisHour(r.published_at)}`);
+      const d = parisDay(r.published_at);
+      const h = parisHour(r.published_at);
+      // Heures de la nuit : couvertes par le rapport de 1 h (anciens jours : rapport de l'heure)
+      const at = reportAt.get(`${d}:${h}`) ?? (inNight(h) ? reportAt.get(`${d}:${NIGHT_START}`) : undefined);
       return at !== undefined && at < r.fetched_at;
     });
   }
@@ -120,8 +132,8 @@ const SYSTEM =
   "Strictement factuel, neutre et concis. Tu t'appuies UNIQUEMENT sur les titres et résumés fournis : aucun fait, chiffre ou nom inventé ou déduit. " +
   'Tu réponds uniquement avec un objet JSON valide.';
 
-function prompt(lines: string, hour: number, ids: string[]): string {
-  return `Voici des informations publiées entre ${hour} h et ${hour + 1} h (identifiant | média (positionnement) | titre — résumé) :
+function prompt(lines: string, hour: number, ids: string[], span = 1): string {
+  return `Voici des informations publiées entre ${hour} h et ${hour + span} h (identifiant | média (positionnement) | titre — résumé) :
 
 ${lines}
 
@@ -203,8 +215,9 @@ function sameEvent(a: string, b: string): boolean {
 }
 
 export async function generateHour(env: DigestEnv, day: string, hour: number, now: number): Promise<HourReport> {
-  const rows = await hourRows(env, day, hour);
-  const base = { day, hour, generatedAt: now, count: rows.length };
+  const span = spanOf(hour);
+  const rows = await hourRows(env, day, hour, span);
+  const base = { day, hour, generatedAt: now, count: rows.length, ...(span > 1 ? { endHour: hour + span } : {}) };
   let report: HourReport;
 
   if (rows.length === 0) {
@@ -274,7 +287,7 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
       // En cas d'échec, les infos gardent leur titre ; l'heure est retentée plus tard (voir runHourly).
       let raw: RawHour = {};
       try {
-        const r = await generate({ ...env, AI_FORCE: 'workers' }, SYSTEM, prompt(lines, hour, shortIds), 3500);
+        const r = await generate({ ...env, AI_FORCE: 'workers' }, SYSTEM, prompt(lines, hour, shortIds, span), 3500);
         raw = parseJsonLoose(r.text);
         model = r.model;
       } catch (e) {
@@ -374,7 +387,9 @@ export async function runHourly(env: DigestEnv, now: number): Promise<string | n
   );
 
   for (const [day, hour] of candidates) {
-    const end = hourStart(day, hour) + HOUR;
+    // Heures 2 → 5 : comprises dans le rapport de nuit (sauf jours déjà analysés heure par heure)
+    if (inNight(hour) && !done.has(`${day}:${hour}`) && day === today) continue;
+    const end = hourStart(day, hour) + spanOf(hour) * HOUR;
     if (now < end + DELAY_MS || done.has(`${day}:${hour}`)) continue;
     const r = await generateHour(env, day, hour, now);
     await env.DB.prepare('DELETE FROM hourly_reports WHERE day < ?').bind(parisDay(now - 8 * 24 * HOUR)).run();
@@ -419,8 +434,8 @@ export async function readHourly(env: DigestEnv, day: string, now: number) {
   let pending: ReturnType<typeof toApi>[] = [];
   let pendingSince: number | null = null;
   if (day === parisDay(now)) {
-    const lastHour = reports.length ? Math.max(...reports.map((r) => r.hour)) : -1;
-    pendingSince = lastHour >= 0 ? hourStart(day, lastHour) + HOUR : hourStart(day, 0);
+    const lastEnd = reports.length ? Math.max(...reports.map((r) => r.endHour ?? r.hour + 1)) : 0;
+    pendingSince = hourStart(day, lastEnd);
     const { results: rows } = await env.DB.prepare(
       `SELECT id, url, title, source_id, image, published_at FROM articles
        WHERE published_at >= ? AND published_at <= ? AND source_id IN (${GENERAL_IDS.map(() => '?').join(',')})

@@ -1,4 +1,4 @@
-import { geminiBudget } from './ai.ts';
+import { geminiBudget, recentAiErrors } from './ai.ts';
 import { ALERT_CHANNEL, listAlerts, runAlerts } from './alerts.ts';
 import { registerDevice, sendPush, unregisterDevice, validToken, type DevicePrefs } from './push.ts';
 import { currentEdition, generateDigest, listDigests, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
@@ -238,8 +238,8 @@ export default {
       }
       if (req.method === 'GET' && url.pathname === '/usage') {
         const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 7, 1), 90);
-        const [report, gemini] = await Promise.all([usageReport(env, days), geminiBudget(env)]);
-        return json({ gemini, ...report });
+        const [report, gemini, recentErrors] = await Promise.all([usageReport(env, days), geminiBudget(env), recentAiErrors(env)]);
+        return json({ gemini, ...report, recentErrors });
       }
       if (req.method === 'GET' && url.pathname === '/digests') {
         const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 9, 1), 30);
@@ -313,7 +313,7 @@ export default {
         const content = pointContent(await dayStories(env, parisDay(now)), hourStart(parisDay(now), 5), [], parisHour(now));
         if (!content) return json({ error: 'aucun sujet important aujourd’hui' }, 404);
         if (!results.length) return json({ devices: 0, content });
-        const r = await sendPush(env, { ...content, title: `${content.title} (essai)`, channelId: 'point', data: { url: '/aujourdhui' } }, results.map((x) => x.token));
+        const r = await sendPush(env, { ...content, title: `${content.title} (essai)`, channelId: 'point', data: { url: '/' } }, results.map((x) => x.token));
         return json({ ...r, content });
       }
       if (req.method === 'POST' && url.pathname === '/admin/push-test') {
@@ -324,7 +324,7 @@ export default {
             // Heure d'envoi : permet de reconnaître ce test parmi d'éventuels précédents
             body: `Envoyé à ${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(new Date())}. Les informations urgentes et les grandes annonces arriveront ici.`,
             channelId: ALERT_CHANNEL,
-            data: { url: '/aujourdhui' },
+            data: { url: '/' },
           }),
         );
       }

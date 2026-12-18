@@ -12,6 +12,8 @@ export interface DigestEnv extends AiEnv {
   DIGEST_TIMES?: string;
   /** « gemini » : les résumés du jour sont rédigés par Gemini d'abord (sous plafond), Workers AI en secours */
   DIGEST_AI?: string;
+  /** « gemini » : le rangement des brèves par sujet passe par Gemini d'abord (sous plafond), Workers AI en secours */
+  STORIES_AI?: string;
 }
 
 export interface DigestTopic {

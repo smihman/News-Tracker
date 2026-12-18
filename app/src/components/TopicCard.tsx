@@ -3,10 +3,12 @@ import { LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native
 
 import { articleMenu, openArticle, tap } from '../lib/actions';
 import { toArticle, type DigestArticle, type DigestTopic } from '../lib/digest';
+import { hourLabel, type HourArticle, type StoryUpdate } from '../lib/hourly';
 import { SOURCES_BY_ID, sourceColor } from '../lib/sources';
 import { relativeTime } from '../lib/time';
 import { articleLinkProps, hoverProps } from '../lib/web';
 import { useTheme } from '../theme';
+import { BreveLine } from './HourCard';
 import { Icon } from './Icon';
 import { SpectrumBar } from './SpectrumBar';
 
@@ -16,6 +18,12 @@ interface Props {
   articles: Record<string, DigestArticle>;
   showSpectrum: boolean;
   now: number;
+  /** « Nouveau » / « Mis à jour » depuis la dernière visite */
+  badge?: string | null;
+  /** nouveautés du sujet parues après l'édition */
+  after?: StoryUpdate[];
+  /** articles des rapports horaires (pour les nouveautés) */
+  hourArticles?: Record<string, HourArticle>;
 }
 
 function ArticleLine({ a, now }: { a: DigestArticle; now: number }) {
@@ -46,7 +54,7 @@ function ArticleLine({ a, now }: { a: DigestArticle; now: number }) {
   );
 }
 
-export const TopicCard = memo(function TopicCard({ index, topic, articles, showSpectrum, now }: Props) {
+export const TopicCard = memo(function TopicCard({ index, topic, articles, showSpectrum, now, badge, after, hourArticles }: Props) {
   const t = useTheme();
   const [open, setOpen] = useState(false);
   const list = topic.articles.map((id) => articles[id]).filter((a): a is DigestArticle => !!a);
@@ -67,6 +75,11 @@ export const TopicCard = memo(function TopicCard({ index, topic, articles, showS
           <Text style={[styles.numText, { color: t.accent }]}>{index + 1}</Text>
         </View>
         <Text style={[styles.title, { color: t.text, fontSize: t.fs(17.5), lineHeight: t.fs(23) }]}>{topic.title}</Text>
+        {badge ? (
+          <View style={[styles.badge, { backgroundColor: t.accentSoft }]}>
+            <Text style={[styles.badgeText, { color: t.accent }]}>{badge}</Text>
+          </View>
+        ) : null}
       </View>
 
       <Text style={[styles.summary, { color: t.text, fontSize: t.fs(15), lineHeight: t.fs(22) }]}>{topic.summary}</Text>
@@ -81,6 +94,20 @@ export const TopicCard = memo(function TopicCard({ index, topic, articles, showS
         <View style={[styles.note, { backgroundColor: t.surfaceAlt }]}>
           <Text style={[styles.noteLabel, { color: '#C9922E' }]}>IMPACT POSSIBLE</Text>
           <Text style={[styles.noteText, { color: t.textMuted, fontSize: t.fs(14), lineHeight: t.fs(20) }]}>{topic.impact}</Text>
+        </View>
+      ) : null}
+
+      {after?.length ? (
+        <View style={[styles.after, { borderLeftColor: t.accent }]}>
+          <Text style={[styles.noteLabel, { color: t.accent }]}>DEPUIS L'ÉDITION</Text>
+          {after.slice(0, 4).map((u) => (
+            <BreveLine key={`${u.hour}-${u.text}`} breve={u} articles={hourArticles ?? {}} color={t.accent} label={hourLabel(u)} />
+          ))}
+          {after.length > 4 ? (
+            <Text style={[styles.afterMore, { color: t.textFaint }]}>
+              + {after.length - 4} info{after.length - 4 > 1 ? 's' : ''} plus ancienne{after.length - 4 > 1 ? 's' : ''}
+            </Text>
+          ) : null}
         </View>
       ) : null}
 
@@ -120,6 +147,10 @@ const styles = StyleSheet.create({
   num: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   numText: { fontWeight: '800', fontSize: 14 },
   title: { flex: 1, fontWeight: '800', letterSpacing: -0.3 },
+  badge: { paddingHorizontal: 9, height: 22, borderRadius: 11, justifyContent: 'center', marginTop: 4 },
+  badgeText: { fontSize: 11.5, fontWeight: '800' },
+  after: { borderLeftWidth: 3, paddingLeft: 10, gap: 2 },
+  afterMore: { fontSize: 12.5, fontWeight: '600' },
   summary: {},
   note: { borderRadius: 14, padding: 12, gap: 4 },
   noteLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },

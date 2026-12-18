@@ -257,7 +257,7 @@ export async function runAlerts(
       title: p.title,
       body: p.body,
       channelId: ALERT_CHANNEL,
-      data: { url: '/aujourdhui', article: first.url, alert: String(ins?.id ?? '') },
+      data: { url: '/', article: first.url, alert: String(ins?.id ?? '') },
     });
     await env.DB.prepare('UPDATE alerts SET sent = ? WHERE id = ?').bind(entry.sent.sent, ins?.id ?? 0).run();
     sentToday++;

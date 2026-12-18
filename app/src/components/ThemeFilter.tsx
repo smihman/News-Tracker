@@ -8,7 +8,7 @@ import { hoverProps } from '../lib/web';
 import { useTheme } from '../theme';
 import { Icon } from './Icon';
 
-/** Filtre de l'onglet Aujourd'hui : thèmes affichés (aussi pour « Le point ») et « Importantes seulement ». */
+/** Filtre des thèmes (L'essentiel, Fil) : thèmes affichés (aussi pour « Le point ») et « Importantes seulement ». */
 export function ThemeFilter() {
   const t = useTheme();
   const hidden = useSettings((s) => s.hiddenThemes);

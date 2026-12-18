@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildStories, type StoryReport } from '../../shared/stories.ts';
+import { buildStories, hourLabel, type StoryReport } from '../../shared/stories.ts';
+import { spanOf } from '../src/hourly.ts';
 import { matchStory, placeBreves, pointContent, related, repairAssignments, sameTitle } from '../src/stories.ts';
 
 const known = [
@@ -128,4 +129,12 @@ test('Le point : sujets importants récents, thèmes masqués exclus, complété
   assert.ok(lines.some((l) => l.includes('Sujet s2')), 'complété par un grand sujet plus ancien');
   assert.ok(!p.body.includes('s1') && !p.body.includes('s4'), 'ni thème masqué ni sujet secondaire');
   assert.equal(pointContent([], 0, [], 12), null);
+});
+
+test('Nuit regroupée : le rapport de 1 h couvre 1 h → 6 h, repère « Nuit »', () => {
+  assert.equal(spanOf(1), 5);
+  assert.equal(spanOf(0), 1);
+  assert.equal(spanOf(7), 1);
+  assert.equal(hourLabel({ hour: 1, endHour: 6 }), 'Nuit');
+  assert.equal(hourLabel({ hour: 15 }), '15 h');
 });

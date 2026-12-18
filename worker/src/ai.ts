@@ -128,6 +128,33 @@ export async function geminiBudget(env: AiEnv): Promise<GeminiBudget> {
   };
 }
 
+/** Journal des échecs (les 50 derniers) : silencieux si la table n'existe pas encore. */
+async function recordError(env: AiEnv, provider: string, message: string): Promise<void> {
+  console.warn(`[ia] échec ${provider} : ${message}`);
+  if (!env.DB) return;
+  try {
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO ai_errors (at, provider, message) VALUES (?, ?, ?)').bind(Date.now(), provider, message.slice(0, 300)),
+      env.DB.prepare('DELETE FROM ai_errors WHERE at < (SELECT at FROM ai_errors ORDER BY at DESC LIMIT 1 OFFSET 49)'),
+    ]);
+  } catch {
+    /* table absente : on se contente du log */
+  }
+}
+
+/** Derniers échecs IA, du plus récent au plus ancien (pour /usage). */
+export async function recentAiErrors(env: AiEnv, limit = 20): Promise<{ at: string; provider: string; message: string }[]> {
+  if (!env.DB) return [];
+  try {
+    const r = await env.DB.prepare('SELECT at, provider, message FROM ai_errors ORDER BY at DESC LIMIT ?')
+      .bind(limit)
+      .all<{ at: number; provider: string; message: string }>();
+    return r.results.map((e) => ({ ...e, at: new Date(e.at).toISOString() }));
+  } catch {
+    return [];
+  }
+}
+
 async function recordSpend(env: AiEnv, provider: string, u: AiUsage | null): Promise<void> {
   if (!env.DB) return;
   const { month, day } = periods();
@@ -261,12 +288,14 @@ async function workersAi(env: AiEnv, model: string, system: string, user: string
  * AI_FORCE = « gemini » ou « workers » : un seul fournisseur (tests via /admin/digest?provider=…)
  */
 export async function generate(env: AiEnv, system: string, user: string, maxTokens = 3000, schema?: object): Promise<AiResult> {
-  const g = () => gemini(env, system, user, maxTokens, schema);
-  const w1 = () => workersAi(env, env.AI_MODEL || DEFAULT_MODEL, system, user, maxTokens);
-  const w2 = () => workersAi(env, env.AI_FALLBACK_MODEL || DEFAULT_FALLBACK, system, user, maxTokens);
+  type Attempt = (() => Promise<AiResult>) & { provider?: string };
+  const tag = (f: () => Promise<AiResult>, provider: string): Attempt => Object.assign(f, { provider });
+  const g = tag(() => gemini(env, system, user, maxTokens, schema), 'gemini');
+  const w1 = tag(() => workersAi(env, env.AI_MODEL || DEFAULT_MODEL, system, user, maxTokens), 'workers-ai');
+  const w2 = tag(() => workersAi(env, env.AI_FALLBACK_MODEL || DEFAULT_FALLBACK, system, user, maxTokens), 'workers-ai');
   const hasGemini = !!env.GEMINI_API_KEY;
 
-  let attempts: (() => Promise<AiResult>)[];
+  let attempts: Attempt[];
   if (env.AI_FORCE === 'gemini') attempts = hasGemini ? [g] : [];
   else if (env.AI_FORCE === 'workers') attempts = [w1, w2];
   else if (hasGemini && env.GEMINI_ROLE === 'primary') attempts = [g, w1, w2];
@@ -283,7 +312,10 @@ export async function generate(env: AiEnv, system: string, user: string, maxToke
       );
       return r;
     } catch (e) {
-      errors.push(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      errors.push(msg);
+      // Budget/plafond atteint : choix voulu, pas une panne
+      if (!msg.startsWith('Gemini non utilisé')) await recordError(env, attempt.provider ?? '?', msg);
     }
   }
   throw new Error(`IA indisponible : ${errors.join(' | ')}`);

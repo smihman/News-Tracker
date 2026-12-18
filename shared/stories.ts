@@ -13,6 +13,8 @@ export interface StoryBreve {
 export interface StoryReport {
   day: string;
   hour: number;
+  /** rapport de nuit : fin de la période (6 pour 1 h → 6 h) */
+  endHour?: number;
   generatedAt: number;
   themes: { key: string; breves?: StoryBreve[] }[];
 }
@@ -24,6 +26,8 @@ export interface StoryMeta {
 
 export interface StoryUpdate {
   hour: number;
+  /** rapport de nuit : fin de la période */
+  endHour?: number;
   /** moment où l'info est parue dans l'app (génération du rapport de l'heure) */
   at: number;
   text: string;
@@ -45,6 +49,9 @@ export interface Story {
   updates: StoryUpdate[];
   lastAt: number;
 }
+
+/** Repère horaire d'une info : « 15 h », ou « Nuit » pour le rapport 1 h → 6 h. */
+export const hourLabel = (u: { hour: number; endHour?: number }) => (u.endHour && u.endHour - u.hour > 1 ? 'Nuit' : `${u.hour} h`);
 
 /**
  * Grand sujet : important et repris par plusieurs médias (ou suivi sur plusieurs heures). Les autres
@@ -72,7 +79,7 @@ export function buildStories(
           st = { id: b.s, title: m?.title ?? b.text, theme: m?.theme ?? th.key, top: false, articles: [], sources: 0, updates: [], lastAt: 0 };
           byId.set(b.s, st);
         }
-        st.updates.push({ hour: r.hour, at: r.generatedAt, text: b.text, articles: b.articles, top: !!b.top });
+        st.updates.push({ hour: r.hour, ...(r.endHour ? { endHour: r.endHour } : {}), at: r.generatedAt, text: b.text, articles: b.articles, top: !!b.top });
         st.articles.push(...b.articles);
         st.top = st.top || !!b.top;
         st.lastAt = Math.max(st.lastAt, r.generatedAt);

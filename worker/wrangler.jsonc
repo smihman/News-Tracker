@@ -32,14 +32,17 @@
     "AI_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
     "AI_FALLBACK_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
 
-    // Les 6 résumés du jour (L'essentiel, Finance) sont rédigés par Gemini, Workers AI en secours.
-    // Le reste (heure par heure, alertes, Mes actions) reste sur Workers AI. "workers" : tout sur Workers AI.
+    // Répartition de l'IA (chacun sert de secours à l'autre) :
+    // - Gemini : les 6 résumés du jour et le rangement des infos par sujet (peu d'appels, qualité) ;
+    // - Workers AI (gratuit) : rapports heure par heure, alertes, Mes actions (appels fréquents).
+    // "workers" : tout sur Workers AI.
     "DIGEST_AI": "gemini",
+    "STORIES_AI": "gemini",
 
     // Plafond Gemini : au-delà de 90 % du budget mensuel, Gemini n'est plus appelé (repli Workers AI, gratuit).
     // Prix en $ par million de tokens, volontairement surestimés pour ne jamais dépasser le plafond.
     "GEMINI_BUDGET_EUR": "5",
-    "GEMINI_MAX_CALLS_PER_DAY": "20",
+    "GEMINI_MAX_CALLS_PER_DAY": "45",
     "GEMINI_PRICE_IN": "0.30",
     "GEMINI_PRICE_OUT": "2.50",
     "EUR_PER_USD": "0.95",

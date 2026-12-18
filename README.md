@@ -1,6 +1,6 @@
 # News-Tracker
 
-**Kiosque** : une app Android (APK, sans store) qui suit 39 médias français et internationaux (dont 7 sources financières américaines) de tous bords,
+**Kiosque** : une app Android (APK, sans store) qui suit 55 médias français et internationaux (dont 16 sources financières françaises, américaines, britanniques et asiatiques) de tous bords,
 avec un digest IA trois fois par jour. Tout tourne sur des offres gratuites (GitHub, Cloudflare).
 
 ```
@@ -15,9 +15,8 @@ app/                  application Expo / React Native (Android)
 
 | Onglet | Contenu |
 |---|---|
-| **L'essentiel** (accueil) | Sélecteur Matin / Midi / Soir : résumé global de la période puis les « must see » (regards croisés, barre gauche ↔ droite) ; bouton **Écouter** (lecture à voix haute) |
-| **Aujourd'hui** | Toute l'actualité du jour (presse générale + indépendants), en deux vues. **Sujets** : une carte par grand sujet, qui évolue au fil des heures ; en tête, ce qui est nouveau ou mis à jour **depuis la dernière visite** (badges « Nouveau » / « Mis à jour », notés vus automatiquement à l'écran, compteur sur l'onglet), puis les autres infos importantes en bref et les sujets secondaires repliés ; bouton **Écouter**. **Heure par heure** : synthèse de chaque heure et une ligne par info. Filtre des thèmes et « Importantes seulement » ; infos de l'heure en cours en direct ; repart à zéro à minuit (bouton « Hier ») |
-| **Fil** | Encart « En bref », tous les articles, filtres par bord et par média, recherche sur 90 jours |
+| **L'essentiel** (accueil) | Toute la journée par période : **Matin 7 h · Midi 12 h · Soir 18 h · En cours**. Chaque édition présente le résumé global puis ses sujets en **blocs** (résumé, qui en parle, regards croisés, barre gauche ↔ droite), complétés des infos parues **depuis l'édition**. « En cours » montre les grands sujets depuis la dernière édition, puis les infos de l'heure pas encore résumées. Sous les blocs, **tous les autres sujets de la période**, une ligne chacun, rangés par thème (les 5 plus repris d'abord, le reste d'un toucher, compte toujours visible). En tête, ce qui est nouveau **depuis la dernière visite** (point bleu sur les périodes concernées, noté vu automatiquement à l'écran, compteur sur l'onglet). Filtre des thèmes, « Importantes seulement », bouton **Écouter** |
+| **Fil** | Deux vues. **Heure par heure** (par défaut) : synthèse de chaque heure et une ligne par info, la nuit (1 h → 6 h) en un seul rapport, l'heure en cours en direct, bouton « Hier ». **Articles** : tous les articles, filtres par bord et par média, recherche sur 90 jours |
 | **Finance** | Deux sous-pages en haut de l'écran : **Marchés** (analyse IA des marchés, taux BCE, fil des sources économiques) · **Mon portefeuille** (Mes actions : analyse IA par ticker + alertes) |
 | **Réglages** | Médias suivis, mes actions, notifications (digest, alertes info urgentes, **Le point de la journée** aux heures choisies), affichage, serveur, mises à jour |
 
@@ -27,7 +26,7 @@ Chaque push sur `main` qui touche `app/` ou `shared/` compile un APK et le publi
 ## Le site web
 
 Version web publique de l'app, à partager : **https://kiosque.smihman.workers.dev**
-(L'essentiel, Aujourd'hui, Fil, Finance ; « Mes actions », réglages et notifications restent propres à l'app).
+(L'essentiel, Fil, Finance ; « Mes actions », réglages et notifications restent propres à l'app).
 
 C'est le même code que l'app (export web Expo) : quelques modules ont une variante `*.web.ts`
 (articles gardés en mémoire, réglages dans le navigateur, pas de notifications ni de tâches de fond).
@@ -86,7 +85,7 @@ npm run deploy                   # déploiement manuel (sinon : GitHub Actions)
 | `GET /sources` | Médias + état de leur flux |
 | `GET /digest?kind=general\|finance[&id=…]` | Dernier digest (ou une édition précise) avec ses articles |
 | `GET /digests?kind=…` | Éditions récentes |
-| `GET /usage?days=7` | Consommation IA (tokens, coût estimé) |
+| `GET /usage?days=7` | Consommation IA (tokens, coût estimé, derniers échecs) |
 | `GET /hourly[?day=hier]` | Rapports heure par heure du jour (ou de la veille), sujets du jour + infos en cours |
 | `GET /tickers/brief?t=NVDA:Nvidia,AAPL:Apple` | Analyse IA des actions suivies (cache 2 h, 24 analyses IA/jour max) |
 | `GET /alerts` | Alertes info envoyées ces 2 derniers jours |
@@ -119,24 +118,30 @@ Envoi direct par Firebase Cloud Messaging (gratuit) : le Worker a besoin du comp
 cd worker && npx wrangler secret put FCM_SERVICE_ACCOUNT < chemin/vers/compte-de-service.json
 ```
 
-### Sujets du jour et « Le point »
+### Rapports horaires, sujets du jour et « Le point »
 
-Après chaque rapport horaire, Workers AI range chaque info importante dans un sujet du jour existant ou en ouvre un
+Chaque heure est résumée une fois terminée ; **la nuit (1 h → 6 h) forme un seul rapport** (moins d'appels IA, une
+seule carte à lire au réveil). Les articles arrivés en retard rejoignent le rapport de leur heure.
+
+Après chaque rapport horaire, l'IA range chaque info importante dans un sujet du jour existant ou en ouvre un
 nouveau (titre de 6 mots au plus) ; les infos secondaires sont rattachées par ressemblance, sans IA. Garde-fou : une
 info sans aucun mot significatif commun avec le sujet proposé en ouvre un nouveau (mieux vaut deux sujets proches
-qu'un mélange). Un **grand sujet** est repris par au moins 2 médias ou suivi sur plusieurs heures.
+qu'un mélange). Un **grand sujet** est repris par au moins 2 médias ou suivi sur plusieurs heures. Dans L'essentiel,
+chaque bloc d'une édition est relié au sujet du jour qui partage le plus d'articles avec lui (sans IA).
 
 « Le point » : aux heures choisies dans l'app (4 au plus), une notification liste 3-4 sujets du moment, lisibles sans
 ouvrir l'app (thèmes masqués exclus). Aucun appel IA : le texte vient des sujets déjà rangés.
 
-### IA
+### IA : partage entre Gemini et Workers AI
 
-Les **6 résumés du jour** (L'essentiel et Finance, à 7 h, 12 h et 18 h) sont rédigés par **Gemini Flash-Lite**
-(`DIGEST_AI: "gemini"` dans `wrangler.jsonc`), sous le plafond ci-dessous. Tout le reste (heure par heure, sujets du jour,
-alertes, Mes actions) utilise **Workers AI** (Mistral Small 3.1), dans l'allocation gratuite quotidienne de Cloudflare.
+| Tâche | Fournisseur | Secours |
+|---|---|---|
+| 6 résumés du jour (L'essentiel et Finance, 7 h · 12 h · 18 h) | **Gemini Flash-Lite** (`DIGEST_AI: "gemini"`) | Workers AI |
+| Sujets du jour (≈ 20 appels/jour) | **Gemini Flash-Lite** (`STORIES_AI: "gemini"`) | Workers AI |
+| Rapports horaires, alertes, Mes actions | **Workers AI** (Mistral Small 3.1, allocation gratuite) | Gemini, puis Llama 3.3 70B |
 
-Ordre de secours ailleurs : **Workers AI (Mistral) → Gemini Flash-Lite → Workers AI (Llama 3.3 70B)**. Gemini n'intervient
-que si une clé est configurée (Google AI Studio) :
+Les sujets du jour laissent toujours 8 appels Gemini de marge par jour aux résumés. Gemini n'intervient que si une
+clé est configurée (Google AI Studio) :
 
 ```bash
 cd worker && npx wrangler secret put GEMINI_API_KEY
@@ -144,9 +149,9 @@ cd worker && npx wrangler secret put GEMINI_API_KEY
 
 **Plafond de dépense Gemini : 5 € / mois** (`GEMINI_BUDGET_EUR`). La dépense est estimée à chaque appel (tokens × prix
 volontairement surestimés), enregistrée dans D1, et Gemini n'est plus appelé au-delà de 90 % du plafond ni au-delà
-de 20 appels par jour : les digests repassent alors sur Workers AI (gratuit). État du budget : `GET /usage`.
+de 45 appels par jour (`GEMINI_MAX_CALLS_PER_DAY`) : tout repasse alors sur Workers AI (gratuit). Estimation : ≈ 2 € / mois.
 
-Pour faire passer Gemini en premier partout (Mes actions compris) : `"GEMINI_ROLE": "primary"` dans les `vars`.
-Test : `POST /admin/digest?kind=general&provider=gemini` · consommation : `GET /usage?days=7`.
+`GET /usage?days=7` : budget, consommation et **derniers échecs IA** (`recentErrors` : Gemini saturé, quota…).
+Test : `POST /admin/digest?kind=general&provider=gemini`.
 
 Horaires des éditions : variable `DIGEST_TIMES` de `wrangler.jsonc` (heure de Paris).

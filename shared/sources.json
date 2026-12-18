@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "_doc": {
     "group": "generaliste = grands médias généralistes et d'opinion ; independant = sans groupe industriel ni milliardaire ; finance = économie et marchés (onglet Finance)",
     "options": "stripTitleSuffix = suffixe retiré des titres ; noSummary = ignorer le résumé du flux ; lang = langue si autre que le français",
@@ -118,6 +118,61 @@
       "positionnement": "Droite identitaire / Extrême droite",
       "specialite": "Immigration, sécurité et société",
       "spectre": 3,
+      "acces": "partiel"
+    },
+    {
+      "id": "lobs",
+      "name": "L'Obs",
+      "site": "https://www.nouvelobs.com",
+      "feed": "https://www.nouvelobs.com/a-la-une/rss.xml",
+      "group": "generaliste",
+      "positionnement": "Centre-gauche",
+      "specialite": "Politique, société, idées et enquêtes",
+      "spectre": -1,
+      "acces": "partiel"
+    },
+    {
+      "id": "lacroix",
+      "name": "La Croix",
+      "site": "https://www.la-croix.com",
+      "feed": "https://www.la-croix.com/RSS/UNIVERS",
+      "group": "generaliste",
+      "positionnement": "Centre / Catholique social",
+      "specialite": "Quotidien factuel : société, international, religions",
+      "spectre": 0,
+      "acces": "partiel"
+    },
+    {
+      "id": "france24",
+      "name": "France 24",
+      "site": "https://www.france24.com/fr",
+      "feed": "https://www.france24.com/fr/rss",
+      "group": "generaliste",
+      "positionnement": "Service public / International",
+      "specialite": "L'actualité mondiale en français, Afrique et Moyen-Orient",
+      "spectre": 0,
+      "acces": "gratuit"
+    },
+    {
+      "id": "publicsenat",
+      "name": "Public Sénat",
+      "site": "https://www.publicsenat.fr",
+      "feed": "https://www.publicsenat.fr/rss",
+      "group": "generaliste",
+      "positionnement": "Chaîne parlementaire",
+      "specialite": "Vie parlementaire, lois, élections",
+      "spectre": 0,
+      "acces": "gratuit"
+    },
+    {
+      "id": "lexpress",
+      "name": "L'Express",
+      "site": "https://www.lexpress.fr",
+      "feed": "https://www.lexpress.fr/arc/outboundfeeds/rss/alaune.xml",
+      "group": "generaliste",
+      "positionnement": "Centre-droit / Libéral",
+      "specialite": "Politique, économie, international et idées",
+      "spectre": 1,
       "acces": "partiel"
     },
     {
@@ -253,6 +308,28 @@
       "positionnement": "Interviews vidéo indépendantes",
       "specialite": "Entretiens longs : géopolitique, économie, sciences, société",
       "spectre": null,
+      "acces": "gratuit"
+    },
+    {
+      "id": "politis",
+      "name": "Politis",
+      "site": "https://www.politis.fr",
+      "feed": "https://www.politis.fr/flux-rss/",
+      "group": "independant",
+      "positionnement": "Gauche / Écologie",
+      "specialite": "Hebdomadaire : mouvements sociaux, écologie, idées",
+      "spectre": -2,
+      "acces": "partiel"
+    },
+    {
+      "id": "contrepoints",
+      "name": "Contrepoints",
+      "site": "https://www.contrepoints.org",
+      "feed": "https://www.contrepoints.org/feed",
+      "group": "independant",
+      "positionnement": "Libéral",
+      "specialite": "Économie, libertés publiques, critique de l'État",
+      "spectre": 2,
       "acces": "gratuit"
     },
     {
@@ -449,6 +526,112 @@
       "group": "finance",
       "positionnement": "Banque centrale américaine (anglais)",
       "specialite": "Taux directeurs, communiqués, régulation bancaire",
+      "spectre": null,
+      "acces": "gratuit",
+      "lang": "en"
+    },
+    {
+      "id": "latribune",
+      "name": "La Tribune",
+      "site": "https://www.latribune.fr",
+      "feed": "https://www.latribune.fr/feed.xml",
+      "group": "finance",
+      "positionnement": "Économie et entreprises",
+      "specialite": "Industrie, énergie, régions, finance",
+      "spectre": null,
+      "acces": "partiel"
+    },
+    {
+      "id": "challenges",
+      "name": "Challenges",
+      "site": "https://www.challenges.fr",
+      "feed": "https://www.challenges.fr/rss.xml",
+      "group": "finance",
+      "positionnement": "Économie et patrimoine",
+      "specialite": "Entreprises, patrons, placements",
+      "spectre": null,
+      "acces": "partiel"
+    },
+    {
+      "id": "bloomberg",
+      "name": "Bloomberg Marchés",
+      "site": "https://www.bloomberg.com/markets",
+      "feed": "https://feeds.bloomberg.com/markets/news.rss",
+      "group": "finance",
+      "positionnement": "Agence financière mondiale (anglais)",
+      "specialite": "Marchés, obligations, devises, matières premières",
+      "spectre": null,
+      "acces": "payant",
+      "lang": "en"
+    },
+    {
+      "id": "bloombergeco",
+      "name": "Bloomberg Économie",
+      "site": "https://www.bloomberg.com/economics",
+      "feed": "https://feeds.bloomberg.com/economics/news.rss",
+      "group": "finance",
+      "positionnement": "Agence financière mondiale (anglais)",
+      "specialite": "Conjoncture, banques centrales, commerce mondial",
+      "spectre": null,
+      "acces": "payant",
+      "lang": "en"
+    },
+    {
+      "id": "wsj",
+      "name": "Wall Street Journal",
+      "site": "https://www.wsj.com/finance",
+      "feed": "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain",
+      "group": "finance",
+      "positionnement": "Quotidien financier américain (anglais)",
+      "specialite": "Wall Street, entreprises, Fed",
+      "spectre": null,
+      "acces": "payant",
+      "lang": "en"
+    },
+    {
+      "id": "bbcbusiness",
+      "name": "BBC Business",
+      "site": "https://www.bbc.com/business",
+      "feed": "https://feeds.bbci.co.uk/news/business/rss.xml",
+      "group": "finance",
+      "positionnement": "Service public britannique (anglais)",
+      "specialite": "Économie mondiale et britannique",
+      "spectre": null,
+      "acces": "gratuit",
+      "lang": "en"
+    },
+    {
+      "id": "scmp",
+      "name": "SCMP Business",
+      "site": "https://www.scmp.com/business",
+      "feed": "https://www.scmp.com/rss/92/feed",
+      "group": "finance",
+      "positionnement": "Quotidien de Hong Kong (anglais)",
+      "specialite": "Chine, Asie, marchés asiatiques",
+      "spectre": null,
+      "acces": "partiel",
+      "lang": "en"
+    },
+    {
+      "id": "boe",
+      "name": "Banque d'Angleterre",
+      "site": "https://www.bankofengland.co.uk",
+      "feed": "https://www.bankofengland.co.uk/rss/news",
+      "group": "finance",
+      "positionnement": "Banque centrale britannique (anglais)",
+      "specialite": "Taux directeurs, stabilité financière",
+      "spectre": null,
+      "acces": "gratuit",
+      "lang": "en"
+    },
+    {
+      "id": "bis",
+      "name": "BRI",
+      "site": "https://www.bis.org",
+      "feed": "https://www.bis.org/doclist/all_pressrels.rss",
+      "group": "finance",
+      "positionnement": "Banque des règlements internationaux (anglais)",
+      "specialite": "Coordination des banques centrales, études",
       "spectre": null,
       "acces": "gratuit",
       "lang": "en"

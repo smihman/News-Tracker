@@ -13,7 +13,7 @@ import { WEB } from '../../lib/web';
 import { useTheme } from '../../theme';
 
 // Titre de l'onglet du navigateur (site web) pour chaque page
-const TITLES: Record<string, string> = { index: "L'essentiel", aujourdhui: "Aujourd'hui", feed: 'Fil', finance: 'Finance' };
+const TITLES: Record<string, string> = { index: "L'essentiel", feed: 'Fil', finance: 'Finance' };
 
 const icon =
   (on: IconName, off: IconName) =>
@@ -22,7 +22,7 @@ const icon =
   );
 
 /**
- * Onglets : L'essentiel (accueil) · Aujourd'hui · Fil · Finance · Réglages (app seulement).
+ * Onglets : L'essentiel (accueil) · Fil · Finance · Réglages (app seulement).
  * Téléphone : barre en bas. Site sur grand écran : barre latérale, avec le nom du site.
  */
 export default function TabsLayout() {
@@ -33,7 +33,7 @@ export default function TabsLayout() {
   const bottom = Math.max(insets.bottom, 8);
   const fresh = useFreshCount();
 
-  // Le compteur de l'onglet Aujourd'hui reste à jour même sans ouvrir l'onglet
+  // Le compteur de L'essentiel reste à jour même quand un autre onglet est affiché
   useEffect(() => {
     void refreshHourly('today');
     const sub = AppState.addEventListener('change', (s) => s === 'active' && void refreshHourly('today'));
@@ -72,13 +72,12 @@ export default function TabsLayout() {
           sceneStyle: { backgroundColor: t.bg },
         }}
       >
-        <Tabs.Screen name="index" options={{ title: "L'essentiel", tabBarIcon: icon('creation', 'creation-outline') }} />
         <Tabs.Screen
-          name="aujourdhui"
+          name="index"
           options={{
-            title: "Aujourd'hui",
-            tabBarIcon: icon('clock-time-four', 'clock-time-four-outline'),
-            // Sujets importants nouveaux ou mis à jour depuis la dernière visite
+            title: "L'essentiel",
+            tabBarIcon: icon('creation', 'creation-outline'),
+            // Grands sujets nouveaux ou mis à jour depuis la dernière visite
             tabBarBadge: fresh > 0 ? (fresh > 99 ? '99+' : fresh) : undefined,
             tabBarBadgeStyle: { backgroundColor: t.accent, color: t.onAccent, fontSize: 11, fontWeight: '800' },
           }}

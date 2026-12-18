@@ -44,6 +44,33 @@ export function EditionChips({
   );
 }
 
+/** Bandeau d'une édition : période, titre et résumé global (taux de change pour la finance). */
+export function DigestHero({ payload, label }: { payload: DigestPayload; label: string }) {
+  const t = useTheme();
+  const { digest } = payload;
+  const finance = digest.kind === 'finance';
+  return (
+    <View style={[styles.hero, { backgroundColor: finance ? '#2B2410' : '#1E1B4B' }]}>
+      <Text style={[styles.heroLabel, { color: finance ? '#E8C26B' : '#A5B4FC' }]}>
+        {label.toUpperCase()} · {editionTitle(digest).toUpperCase()}
+      </Text>
+      <Text style={[styles.heroTitle, { fontSize: t.fs(22), lineHeight: t.fs(28) }]}>{digest.headline}</Text>
+      {digest.intro ? <Text style={[styles.heroIntro, { fontSize: t.fs(15), lineHeight: t.fs(22) }]}>{digest.intro}</Text> : null}
+      {finance && digest.fx ? (
+        <View style={styles.fx}>
+          {Object.entries(digest.fx.rates).map(([c, r]) => (
+            <View key={c} style={styles.fxItem}>
+              <Text style={styles.fxCur}>€/{c}</Text>
+              <Text style={styles.fxVal}>{fr(r)}</Text>
+            </View>
+          ))}
+          <Text style={styles.fxNote}>Taux BCE du {digest.fx.date.split('-').reverse().join('/')}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** Contenu d'un digest : bandeau, sujets, brèves / points à surveiller, mention IA. */
 export function DigestBody({
   payload,
@@ -63,24 +90,7 @@ export function DigestBody({
 
   return (
     <View>
-      <View style={[styles.hero, { backgroundColor: finance ? '#2B2410' : '#1E1B4B' }]}>
-        <Text style={[styles.heroLabel, { color: finance ? '#E8C26B' : '#A5B4FC' }]}>
-          {label.toUpperCase()} · {editionTitle(digest).toUpperCase()}
-        </Text>
-        <Text style={[styles.heroTitle, { fontSize: t.fs(22), lineHeight: t.fs(28) }]}>{digest.headline}</Text>
-        {digest.intro ? <Text style={[styles.heroIntro, { fontSize: t.fs(15), lineHeight: t.fs(22) }]}>{digest.intro}</Text> : null}
-        {finance && digest.fx ? (
-          <View style={styles.fx}>
-            {Object.entries(digest.fx.rates).map(([c, r]) => (
-              <View key={c} style={styles.fxItem}>
-                <Text style={styles.fxCur}>€/{c}</Text>
-                <Text style={styles.fxVal}>{fr(r)}</Text>
-              </View>
-            ))}
-            <Text style={styles.fxNote}>Taux BCE du {digest.fx.date.split('-').reverse().join('/')}</Text>
-          </View>
-        ) : null}
-      </View>
+      <DigestHero payload={payload} label={label} />
 
       {topicsTitle ? <Text style={[styles.topicsTitle, { color: t.textMuted }]}>{topicsTitle.toUpperCase()}</Text> : null}
       {digest.topics.map((topic, i) => (

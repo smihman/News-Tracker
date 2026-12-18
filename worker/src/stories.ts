@@ -6,7 +6,7 @@
 // « Le point » : aux heures choisies par chaque téléphone, une notification avec les sujets importants
 // apparus ou mis à jour depuis le point précédent (aucun appel IA : les sujets sont déjà prêts).
 import { buildStories, isMajor, type Story, type StoryMeta } from '../../shared/stories.ts';
-import { generate, parseJsonLoose } from './ai.ts';
+import { geminiBudget, generate, parseJsonLoose } from './ai.ts';
 import type { DigestEnv } from './digest.ts';
 import type { HourReport } from './hourly.ts';
 import { sendPush, type PushEnv } from './push.ts';
@@ -156,6 +156,17 @@ async function loadDay(env: DigestEnv, day: string) {
 
 const metaOf = (known: DayStory[]): Record<string, StoryMeta> => Object.fromEntries(known.map((s) => [s.id, { title: s.title, theme: s.theme }]));
 
+/**
+ * Fournisseur du rangement par sujet : Gemini (plus fiable pour reconnaître une même affaire) tant que
+ * le budget le permet, en gardant 8 appels par jour d'avance pour les résumés du jour ; sinon Workers AI.
+ */
+async function storiesAiEnv(env: DigestEnv): Promise<DigestEnv> {
+  if (env.STORIES_AI !== 'gemini' || env.AI_FORCE) return { ...env, AI_FORCE: 'workers' };
+  const b = await geminiBudget(env);
+  if (!b.available || b.callsToday >= b.maxCallsPerDay - 8) return { ...env, AI_FORCE: 'workers' };
+  return { ...env, GEMINI_ROLE: 'primary' };
+}
+
 async function storyHour(
   env: DigestEnv,
   day: string,
@@ -182,7 +193,7 @@ async function storyHour(
   if (forAi.length) {
     const lines = forAi.map((x, i) => `b${i + 1} | ${x.theme} | ${x.b.text}`).join('\n');
     try {
-      const r = await generate({ ...env, AI_FORCE: 'workers' }, SYSTEM, storyPrompt(ctx, lines, report.hour), 1200);
+      const r = await generate(await storiesAiEnv(env), SYSTEM, storyPrompt(ctx, lines, report.hour), 1200);
       raw = parseJsonLoose<Record<string, unknown>>(r.text);
       model = r.model;
     } catch (e) {
@@ -424,7 +435,7 @@ export async function runPoints(env: DigestEnv & PushEnv, now: number): Promise<
     const content = pointContent(stories, since, parseList<string>(devices[0].hide), f.h);
     const tokens = devices.map((d) => d.token);
     if (content) {
-      const r = await sendPush(env, { ...content, channelId: 'point', data: { url: '/aujourdhui' } }, tokens);
+      const r = await sendPush(env, { ...content, channelId: 'point', data: { url: '/' } }, tokens);
       sent += r.sent;
     }
     const upd = env.DB.prepare('UPDATE push_devices SET last_point = ? WHERE token = ?');

@@ -56,7 +56,7 @@ export const firstVisit = (day: string) => !Object.keys(seenStore.get().map[day]
 /** Sujet nouveau ou mis à jour depuis qu'il a été vu. */
 export const isFresh = (s: Pick<Story, 'id' | 'lastAt'>, seen: Record<string, number>) => s.lastAt > (seen[s.id] ?? 0);
 
-/** Compteur de l'onglet Aujourd'hui : grands sujets nouveaux ou mis à jour depuis la dernière visite. */
+/** Compteur de l'onglet L'essentiel : grands sujets nouveaux ou mis à jour depuis la dernière visite. */
 export function useFreshCount(): number {
   const data = useStore(hourlyStore, (s) => s.today.data);
   const day = data?.today ? data.day : '';
@@ -67,4 +67,26 @@ export function useFreshCount(): number {
     () => stories.filter((s) => isMajor(s) && !hidden.includes(s.theme) && isFresh(s, seen ?? {})).length,
     [stories, seen, hidden],
   );
+}
+
+// ---------- Éditions de L'essentiel déjà ouvertes ----------
+
+const ED_KEY = 'seen.editions.v1';
+function loadEditions(): string[] {
+  try {
+    const raw = Storage.getItemSync(ED_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+export const editionsStore = createStore<{ ids: string[] }>({ ids: loadEditions() });
+
+/** Édition affichée : elle n'est plus signalée comme nouvelle. */
+export function markEditionOpened(id: string) {
+  const ids = editionsStore.get().ids;
+  if (ids.includes(id)) return;
+  const next = [...ids, id].slice(-20);
+  editionsStore.set({ ids: next });
+  Storage.setItemSync(ED_KEY, JSON.stringify(next));
 }

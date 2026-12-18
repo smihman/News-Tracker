@@ -183,7 +183,8 @@ export const HourCard = memo(function HourCard({
       <Pressable {...hoverProps} onPress={toggle} style={styles.headBlock} accessibilityRole="button" accessibilityState={{ expanded: open }}>
         <View style={styles.head}>
           <Text style={[styles.hour, { color: t.accent }]}>
-            {report.hour} h → {(report.hour + 1) % 24} h
+            {report.endHour ? 'Nuit · ' : ''}
+            {report.hour} h → {(report.endHour ?? report.hour + 1) % 24} h
           </Text>
           <Text style={[styles.count, { color: t.textFaint }]}>
             {report.count} info{report.count > 1 ? 's' : ''}
@@ -215,6 +216,8 @@ export function PendingCard({ items, since }: { items: HourArticle[]; since: num
   const [all, setAll] = useState(false);
   if (!items.length) return null;
   const from = since ? new Date(since).getHours() : null;
+  // La nuit (1 h → 6 h) fait l'objet d'un seul rapport, à 6 h 20
+  const to = from === null ? null : from >= 1 && from < 6 ? 6 : (from + 1) % 24;
   const VISIBLE = 5;
   const shown = all ? items : items.slice(0, VISIBLE);
   return (
@@ -226,7 +229,7 @@ export function PendingCard({ items, since }: { items: HourArticle[]; since: num
       </View>
       <Text style={[styles.pendingHint, { color: t.textMuted }]}>
         {from !== null
-          ? `Rapport de ${from} h → ${(from + 1) % 24} h vers ${(from + 1) % 24} h 20.`
+          ? `Rapport de ${from} h → ${to} h vers ${to} h 20.`
           : 'Rapport 20 min après la fin de chaque heure.'}
       </Text>
       {shown.map((a) => (

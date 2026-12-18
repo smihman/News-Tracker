@@ -1,4 +1,4 @@
-// Onglet « Aujourd'hui » : rapports heure par heure servis par le Worker (/hourly).
+// Rapports heure par heure servis par le Worker (/hourly).
 import { useCallback, useEffect, useMemo } from 'react';
 import { AppState } from 'react-native';
 
@@ -9,7 +9,7 @@ import { Storage } from './kv';
 import { apiBase, useSettings } from './settings';
 import { createStore, useStore } from './store';
 
-export { isMajor, type Story, type StoryUpdate } from '../../../shared/stories.ts';
+export { hourLabel, isMajor, type Story, type StoryUpdate } from '../../../shared/stories.ts';
 
 export interface HourArticle {
   id: string;
@@ -42,6 +42,8 @@ export interface HourTheme {
 export interface HourReport {
   day: string;
   hour: number;
+  /** rapport de nuit : fin de la période (1 h → 6 h) */
+  endHour?: number;
   generatedAt: number;
   headline: string;
   count: number;
@@ -99,7 +101,7 @@ function readCache(d: HourlyDay): HourlyPayload | null {
   }
 }
 
-/** État partagé (écran Aujourd'hui, compteur de l'onglet) : données et chargement de chaque journée. */
+/** État partagé (L'essentiel, Fil heure par heure, compteur de l'onglet) : données et chargement de chaque journée. */
 interface DayState {
   data: HourlyPayload | null;
   loading: boolean;

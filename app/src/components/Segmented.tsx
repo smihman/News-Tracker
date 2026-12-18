@@ -11,7 +11,7 @@ export interface Segment<K extends string> {
   dot?: string;
 }
 
-/** Sélecteur de sous-page sous le titre d'un écran : « Aujourd'hui | Hier », « Marchés | Mon portefeuille ». */
+/** Sélecteur de sous-page sous le titre d'un écran : « Heure par heure | Articles », « Marchés | Mon portefeuille ». */
 export function Segmented<K extends string>({ items, value, onChange }: { items: Segment<K>[]; value: K; onChange: (key: K) => void }) {
   const t = useTheme();
   return (
