@@ -6,6 +6,7 @@ import { createStore, useStore } from './store';
 export type CardStyle = 'mixte' | 'grandes' | 'compactes';
 export type ThemePref = 'auto' | 'clair' | 'sombre';
 export type FinanceView = 'marches' | 'portefeuille';
+export type TodayView = 'sujets' | 'heures';
 
 export interface Settings {
   disabledSources: string[];
@@ -32,6 +33,18 @@ export interface Settings {
   pushToken: string;
   /** onglet Finance : dernière sous-page ouverte */
   financeView: FinanceView;
+  /** onglet Aujourd'hui : vue par sujets ou heure par heure */
+  todayView: TodayView;
+  /** thèmes masqués (Aujourd'hui, « Le point ») */
+  hiddenThemes: string[];
+  /** n'afficher que les infos importantes (Aujourd'hui) */
+  importantOnly: boolean;
+  /** « Le point » : heures de la notification (0-23), vide = désactivé */
+  pointHours: number[];
+  /** « Le point » déjà proposé une fois (activation automatique à 12 h et 19 h si les alertes sont actives) */
+  pointAsked: boolean;
+  /** vitesse de la lecture à voix haute */
+  speechRate: number;
 }
 
 /** Serveur par défaut : celui du dépôt (surchargeable par la variable GitHub API_URL). */
@@ -55,6 +68,12 @@ const DEFAULTS: Settings = {
   alertsAsked: false,
   pushToken: '',
   financeView: 'marches',
+  todayView: 'sujets',
+  hiddenThemes: [],
+  importantOnly: false,
+  pointHours: [],
+  pointAsked: false,
+  speechRate: 1,
 };
 
 function load(): Settings {

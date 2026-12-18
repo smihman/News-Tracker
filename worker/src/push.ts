@@ -85,11 +85,16 @@ export function serviceAccount(env: PushEnv): ServiceAccount | null {
 }
 
 /** Envoie le message à tous les téléphones inscrits ; les inscriptions périmées sont supprimées. */
-export async function sendPush(env: PushEnv, msg: PushMessage): Promise<PushResult> {
+export async function sendPush(env: PushEnv, msg: PushMessage, tokens?: string[]): Promise<PushResult> {
   const sa = serviceAccount(env);
-  const { results } = await env.DB.prepare('SELECT token FROM push_devices ORDER BY last_seen DESC LIMIT ?')
-    .bind(MAX_DEVICES)
-    .all<{ token: string }>();
+  // Sans liste : les téléphones inscrits aux alertes urgentes
+  const results = tokens
+    ? tokens.map((token) => ({ token }))
+    : (
+        await env.DB.prepare('SELECT token FROM push_devices WHERE alerts = 1 ORDER BY last_seen DESC LIMIT ?')
+          .bind(MAX_DEVICES)
+          .all<{ token: string }>()
+      ).results;
   if (!sa) return { devices: results.length, sent: 0, removed: 0, error: 'FCM_SERVICE_ACCOUNT absent ou invalide' };
   if (!results.length) return { devices: 0, sent: 0, removed: 0 };
 
@@ -153,15 +158,35 @@ async function isAppToken(env: PushEnv, token: string): Promise<boolean> {
   }
 }
 
-/** Inscrit un téléphone ; renvoie false si le jeton n'est pas un jeton valide de l'app. */
-export async function registerDevice(env: PushEnv, token: string, now: number): Promise<boolean> {
+/** Préférences d'un téléphone : alertes urgentes, heures du « point » (0-23), thèmes masqués. */
+export interface DevicePrefs {
+  alerts: boolean;
+  points: number[];
+  hide: string[];
+}
+
+/**
+ * Inscrit un téléphone ; renvoie false si le jeton n'est pas un jeton valide de l'app.
+ * Sans préférences (anciennes versions de l'app) : alertes urgentes seulement, le reste inchangé.
+ */
+export async function registerDevice(env: PushEnv, token: string, now: number, prefs?: DevicePrefs): Promise<boolean> {
   const known = await env.DB.prepare('SELECT 1 AS k FROM push_devices WHERE token = ?').bind(token).first();
   if (!known && !(await isAppToken(env, token))) return false;
-  await env.DB.prepare(
-    'INSERT INTO push_devices (token, created_at, last_seen) VALUES (?, ?, ?) ON CONFLICT(token) DO UPDATE SET last_seen = excluded.last_seen',
-  )
-    .bind(token, now, now)
-    .run();
+  if (prefs) {
+    await env.DB.prepare(
+      `INSERT INTO push_devices (token, created_at, last_seen, alerts, points, hide) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(token) DO UPDATE SET last_seen = excluded.last_seen, alerts = excluded.alerts,
+         points = excluded.points, hide = excluded.hide`,
+    )
+      .bind(token, now, now, prefs.alerts ? 1 : 0, JSON.stringify(prefs.points), JSON.stringify(prefs.hide))
+      .run();
+  } else {
+    await env.DB.prepare(
+      'INSERT INTO push_devices (token, created_at, last_seen) VALUES (?, ?, ?) ON CONFLICT(token) DO UPDATE SET last_seen = excluded.last_seen',
+    )
+      .bind(token, now, now)
+      .run();
+  }
   // Plafond : on oublie les plus anciennes inscriptions
   await env.DB.prepare(
     'DELETE FROM push_devices WHERE token NOT IN (SELECT token FROM push_devices ORDER BY last_seen DESC LIMIT ?)',

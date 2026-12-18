@@ -4,10 +4,12 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 
 import { AlertsPrompt, NotificationPrompt, UpdateBanner } from '../../components/Banners';
 import { DigestBody } from '../../components/DigestBody';
+import { ListenButton, usePlayerInset } from '../../components/Listen';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { EmptyState, Skeleton } from '../../components/States';
 import { tap } from '../../lib/actions';
-import { useDigest, type DigestListItem, type Edition } from '../../lib/digest';
+import { useDigest, type DigestListItem, type DigestPayload, type Edition } from '../../lib/digest';
+import type { Track } from '../../lib/speech';
 import { syncIfStale } from '../../lib/sync';
 import { longDate, useNow } from '../../lib/time';
 import { checkForUpdate } from '../../lib/updates';
@@ -22,12 +24,27 @@ const PERIODS: { edition: Edition; label: string; at: string }[] = [
 
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 
+/** « Écouter » : le résumé global, puis chaque sujet (titre, résumé, regards croisés). */
+function digestTracks(p: DigestPayload): Track[] {
+  const d = p.digest;
+  return [
+    { label: 'Résumé global', text: [d.headline, d.intro].filter(Boolean).join('. ') },
+    ...d.topics.map((tp) => ({
+      label: tp.title,
+      text: [tp.title, tp.summary, tp.angle ? `Regards croisés : ${tp.angle}` : ''].filter(Boolean).join('. '),
+    })),
+  ];
+}
+
 /** L'essentiel (écran d'accueil) : les « must see » du matin, du midi et du soir, avec un résumé global par période. */
 export default function EssentielScreen() {
   const t = useTheme();
   const now = useNow();
   const { data, list, select, loading, error, refresh, hasApi } = useDigest('general');
   const [pulling, setPulling] = useState(false);
+  const inset = usePlayerInset();
+  const tracks = useMemo(() => (data ? digestTracks(data) : []), [data]);
+  const period = PERIODS.find((p) => p.edition === data?.digest.edition);
 
   useEffect(() => {
     syncIfStale(); // prépare le Fil en arrière-plan
@@ -68,7 +85,7 @@ export default function EssentielScreen() {
   return (
     <ScrollView
       style={{ backgroundColor: t.bg }}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: 24 + inset }]}
       refreshControl={
         <RefreshControl
           refreshing={pulling}
@@ -102,6 +119,13 @@ export default function EssentielScreen() {
             );
           })}
         </View>
+        {data ? (
+          <ListenButton
+            title={`L'essentiel${period ? ` · ${period.label.toLowerCase()}` : ''}`}
+            tracks={tracks}
+            style={styles.listen}
+          />
+        ) : null}
       </ScreenHeader>
       <UpdateBanner />
       {hasApi ? <NotificationPrompt /> : null}
@@ -117,4 +141,5 @@ const styles = StyleSheet.create({
   segItem: { flex: 1, height: 50, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   segText: { fontSize: 15, fontWeight: '800' },
   segSub: { fontSize: 11.5, fontWeight: '600', marginTop: 1 },
+  listen: { marginHorizontal: 12, marginTop: 12 },
 });

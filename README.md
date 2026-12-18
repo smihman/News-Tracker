@@ -15,11 +15,11 @@ app/                  application Expo / React Native (Android)
 
 | Onglet | Contenu |
 |---|---|
-| **L'essentiel** (accueil) | Sélecteur Matin / Midi / Soir : résumé global de la période puis les « must see » (regards croisés, barre gauche ↔ droite) |
-| **Aujourd'hui** | Toute l'actualité du jour heure par heure (presse générale + indépendants) : synthèse de l'heure en 2-3 phrases, puis une ligne par info importante et par thème, les infos secondaires repliées sous « + N autres » ; infos de l'heure en cours en direct ; repart à zéro à minuit (bouton « Hier ») |
+| **L'essentiel** (accueil) | Sélecteur Matin / Midi / Soir : résumé global de la période puis les « must see » (regards croisés, barre gauche ↔ droite) ; bouton **Écouter** (lecture à voix haute) |
+| **Aujourd'hui** | Toute l'actualité du jour (presse générale + indépendants), en deux vues. **Sujets** : une carte par grand sujet, qui évolue au fil des heures ; en tête, ce qui est nouveau ou mis à jour **depuis la dernière visite** (badges « Nouveau » / « Mis à jour », notés vus automatiquement à l'écran, compteur sur l'onglet), puis les autres infos importantes en bref et les sujets secondaires repliés ; bouton **Écouter**. **Heure par heure** : synthèse de chaque heure et une ligne par info. Filtre des thèmes et « Importantes seulement » ; infos de l'heure en cours en direct ; repart à zéro à minuit (bouton « Hier ») |
 | **Fil** | Encart « En bref », tous les articles, filtres par bord et par média, recherche sur 90 jours |
 | **Finance** | Deux sous-pages en haut de l'écran : **Marchés** (analyse IA des marchés, taux BCE, fil des sources économiques) · **Mon portefeuille** (Mes actions : analyse IA par ticker + alertes) |
-| **Réglages** | Médias suivis, mes actions, notifications (digest, alertes info urgentes), affichage, serveur, mises à jour |
+| **Réglages** | Médias suivis, mes actions, notifications (digest, alertes info urgentes, **Le point de la journée** aux heures choisies), affichage, serveur, mises à jour |
 
 Chaque push sur `main` qui touche `app/` ou `shared/` compile un APK et le publie dans les
 [Releases](../../releases). L'app détecte elle-même les nouvelles versions (*Réglages → Application*).
@@ -87,12 +87,14 @@ npm run deploy                   # déploiement manuel (sinon : GitHub Actions)
 | `GET /digest?kind=general\|finance[&id=…]` | Dernier digest (ou une édition précise) avec ses articles |
 | `GET /digests?kind=…` | Éditions récentes |
 | `GET /usage?days=7` | Consommation IA (tokens, coût estimé) |
-| `GET /hourly[?day=hier]` | Rapports heure par heure du jour (ou de la veille) + infos en cours |
+| `GET /hourly[?day=hier]` | Rapports heure par heure du jour (ou de la veille), sujets du jour + infos en cours |
 | `GET /tickers/brief?t=NVDA:Nvidia,AAPL:Apple` | Analyse IA des actions suivies (cache 2 h, 24 analyses IA/jour max) |
 | `GET /alerts` | Alertes info envoyées ces 2 derniers jours |
-| `POST /push/register` · `POST /push/unregister` | Inscription d'un téléphone aux alertes (`{"token": "<jeton Firebase>"}`) |
+| `POST /push/register` · `POST /push/unregister` | Inscription d'un téléphone (`{"token": "<jeton Firebase>", "alerts": true, "points": [12, 19], "hide": ["culture"]}`) |
 | `POST /admin/refresh[?source=id]` · `POST /admin/digest?kind=…` | Actions manuelles (`Authorization: Bearer <ADMIN_TOKEN>`) |
 | `POST /admin/alerts[?hours=12]` · `POST /admin/push-test` | Examen à blanc des sujets en cours · notification d'essai |
+| `POST /admin/stories[?day=…&max=2\|dry=1]` · `POST /admin/stories/repair[?day=…]` | Rangement des heures par sujet (ou essai à blanc) · réparation sans IA |
+| `POST /admin/point-test` | « Le point » d'essai aux téléphones abonnés |
 
 ### Sécurité et sobriété
 
@@ -117,11 +119,21 @@ Envoi direct par Firebase Cloud Messaging (gratuit) : le Worker a besoin du comp
 cd worker && npx wrangler secret put FCM_SERVICE_ACCOUNT < chemin/vers/compte-de-service.json
 ```
 
+### Sujets du jour et « Le point »
+
+Après chaque rapport horaire, Workers AI range chaque info importante dans un sujet du jour existant ou en ouvre un
+nouveau (titre de 6 mots au plus) ; les infos secondaires sont rattachées par ressemblance, sans IA. Garde-fou : une
+info sans aucun mot significatif commun avec le sujet proposé en ouvre un nouveau (mieux vaut deux sujets proches
+qu'un mélange). Un **grand sujet** est repris par au moins 2 médias ou suivi sur plusieurs heures.
+
+« Le point » : aux heures choisies dans l'app (4 au plus), une notification liste 3-4 sujets du moment, lisibles sans
+ouvrir l'app (thèmes masqués exclus). Aucun appel IA : le texte vient des sujets déjà rangés.
+
 ### IA
 
 Les **6 résumés du jour** (L'essentiel et Finance, à 7 h, 12 h et 18 h) sont rédigés par **Gemini Flash-Lite**
-(`DIGEST_AI: "gemini"` dans `wrangler.jsonc`), sous le plafond ci-dessous. Tout le reste (heure par heure, alertes,
-Mes actions) utilise **Workers AI** (Mistral Small 3.1), dans l'allocation gratuite quotidienne de Cloudflare.
+(`DIGEST_AI: "gemini"` dans `wrangler.jsonc`), sous le plafond ci-dessous. Tout le reste (heure par heure, sujets du jour,
+alertes, Mes actions) utilise **Workers AI** (Mistral Small 3.1), dans l'allocation gratuite quotidienne de Cloudflare.
 
 Ordre de secours ailleurs : **Workers AI (Mistral) → Gemini Flash-Lite → Workers AI (Llama 3.3 70B)**. Gemini n'intervient
 que si une clé est configurée (Google AI Studio) :

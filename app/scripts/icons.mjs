@@ -12,6 +12,7 @@ const NAMES = [
   'creation', 'creation-outline', 'delete-outline', 'download', 'eye-outline', 'lightning-bolt', 'lock-outline',
   'magnify', 'newspaper-variant', 'newspaper-variant-outline', 'open-in-new', 'playlist-check', 'plus', 'refresh',
   'server-network', 'update', 'wifi-off',
+  'tune-variant', 'headphones', 'play', 'stop', 'skip-next', 'check-circle', 'history', 'format-list-bulleted', 'bell-outline',
 ];
 
 const VENDOR = 'node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons';

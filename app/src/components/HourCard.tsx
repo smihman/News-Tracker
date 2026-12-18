@@ -3,6 +3,7 @@ import { LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native
 
 import { articleMenu, openArticle, tap } from '../lib/actions';
 import { hourArticle, THEME_COLORS, type HourArticle, type HourBreve, type HourReport, type HourTheme } from '../lib/hourly';
+import { useSettings } from '../lib/settings';
 import { SOURCES_BY_ID, sourceColor } from '../lib/sources';
 import { articleLinkProps, hoverProps } from '../lib/web';
 import { useTheme } from '../theme';
@@ -11,7 +12,7 @@ import { Icon } from './Icon';
 const sourceName = (a: HourArticle | undefined) => (a ? (SOURCES_BY_ID[a.source]?.name ?? a.source) : '');
 
 /** Un article source : son titre et son média ; toucher = lire l'article, appui long = menu. */
-function SourceRow({ article }: { article: HourArticle }) {
+export function SourceRow({ article }: { article: HourArticle }) {
   const t = useTheme();
   return (
     <Pressable
@@ -36,16 +37,19 @@ function SourceRow({ article }: { article: HourArticle }) {
  * Une info = une ligne. Les articles sources restent masqués : toucher la ligne les déplie
  * (puis toucher un article l'ouvre).
  */
-function BreveLine({
+export function BreveLine({
   breve,
   articles,
   color,
   minor,
+  label,
 }: {
-  breve: HourBreve;
+  breve: Pick<HourBreve, 'text' | 'articles'>;
   articles: Record<string, HourArticle>;
   color: string;
   minor?: boolean;
+  /** repère en tête de ligne (heure de l'info dans un sujet) */
+  label?: string;
 }) {
   const t = useTheme();
   const [open, setOpen] = useState(false);
@@ -72,6 +76,7 @@ function BreveLine({
             { color: minor ? t.textMuted : t.text, fontSize: t.fs(minor ? 14 : 15), lineHeight: t.fs(minor ? 20 : 21.5) },
           ]}
         >
+          {label ? <Text style={{ color: t.accent, fontWeight: '800', fontSize: t.fs(13) }}>{`${label}  `}</Text> : null}
           {breve.text}
           {media > 1 ? <Text style={{ color: t.textFaint, fontSize: t.fs(12) }}>{`  · ${media} médias`}</Text> : null}
         </Text>
@@ -102,13 +107,15 @@ const hasTop = (th: HourTheme) => !th.breves || th.breves.some(isTop);
  * Un thème : une ligne par info importante ; les infos secondaires restent repliées
  * sous « + N autres » (rien n'est perdu).
  */
-function Theme({ theme, articles }: { theme: HourTheme; articles: Record<string, HourArticle> }) {
+function Theme({ theme, articles, importantOnly }: { theme: HourTheme; articles: Record<string, HourArticle>; importantOnly: boolean }) {
   const t = useTheme();
   const [showMinor, setShowMinor] = useState(false);
   const color = THEME_COLORS[theme.key] ?? THEME_COLORS.autre;
   const breves = brevesOf(theme, articles);
   const top = breves.filter(isTop);
-  const minor = breves.filter((b) => !isTop(b));
+  // « Importantes seulement » : les infos secondaires ne sont plus proposées
+  const minor = importantOnly ? [] : breves.filter((b) => !isTop(b));
+  if (!top.length && !minor.length) return null;
 
   return (
     <View style={styles.theme}>
@@ -159,8 +166,12 @@ export const HourCard = memo(function HourCard({
 }) {
   const t = useTheme();
   const [open, setOpen] = useState(defaultOpen);
-  // Les thèmes qui ont une info importante passent devant (ordre des thèmes conservé sinon)
-  const themes = [...report.themes].sort((a, b) => Number(hasTop(b)) - Number(hasTop(a)));
+  const hidden = useSettings((s) => s.hiddenThemes);
+  const importantOnly = useSettings((s) => s.importantOnly);
+  // Thèmes masqués retirés ; ceux qui ont une info importante passent devant (ordre conservé sinon)
+  const themes = report.themes
+    .filter((th) => !hidden.includes(th.key) && (!importantOnly || hasTop(th)))
+    .sort((a, b) => Number(hasTop(b)) - Number(hasTop(a)));
   const toggle = () => {
     tap();
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -193,7 +204,7 @@ export const HourCard = memo(function HourCard({
           </View>
         ) : null}
       </Pressable>
-      {open ? themes.map((th) => <Theme key={th.key} theme={th} articles={articles} />) : null}
+      {open ? themes.map((th) => <Theme key={th.key} theme={th} articles={articles} importantOnly={importantOnly} />) : null}
     </View>
   );
 });

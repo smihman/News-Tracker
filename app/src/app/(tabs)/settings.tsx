@@ -12,7 +12,7 @@ import { apiBase, updateSettings, useSettings, type CardStyle, type ThemePref } 
 import { useStore } from '../../lib/store';
 import { syncNow, syncStore, testApi } from '../../lib/sync';
 import { disableDigestNotifications, enableDigestNotifications } from '../../lib/notifications';
-import { disableUrgentAlerts, enableUrgentAlerts, pushAvailable } from '../../lib/push';
+import { disableUrgentAlerts, enableUrgentAlerts, pushAvailable, setPointHours, type AlertsResult } from '../../lib/push';
 import { SOURCES } from '../../lib/sources';
 import { checkForUpdate, currentVersion, installUpdate, useUpdateChecking } from '../../lib/updates';
 import { useTheme, type Theme } from '../../theme';
@@ -53,6 +53,20 @@ function Row({ icon, label, hint, right, onPress, t, last }: {
       {right}
     </Pressable>
   );
+}
+
+/** Heures proposées pour « Le point » (4 au plus). */
+const POINT_HOURS = [8, 10, 12, 14, 17, 19, 21, 22];
+
+const hoursText = (h: number[]) => h.map((x) => `${x} h`).join(', ').replace(/, ([^,]*)$/, ' et $1');
+
+function pushError(r: AlertsResult) {
+  if (r === 'denied')
+    Alert.alert(
+      'Notifications bloquées',
+      'Autorisez les notifications de Kiosque dans les paramètres Android (Applications → Kiosque → Notifications).',
+    );
+  else if (r === 'error') Alert.alert('Inscription impossible', 'Le serveur ne répond pas. Réessayez dans un moment.');
 }
 
 function Segmented<T extends string | number>({ options, value, onChange, t }: {
@@ -106,13 +120,17 @@ export default function SettingsScreen() {
   const toggleAlerts = async (v: boolean) => {
     tap();
     if (!v) return disableUrgentAlerts();
-    const r = await enableUrgentAlerts();
-    if (r === 'denied')
-      Alert.alert(
-        'Notifications bloquées',
-        'Autorisez les notifications de Kiosque dans les paramètres Android (Applications → Kiosque → Notifications).',
-      );
-    else if (r === 'error') Alert.alert('Inscription impossible', 'Le serveur ne répond pas. Réessayez dans un moment.');
+    pushError(await enableUrgentAlerts());
+  };
+
+  const togglePointHour = async (h: number) => {
+    tap();
+    const on = s.pointHours.includes(h);
+    if (!on && s.pointHours.length >= 4) {
+      Alert.alert('4 heures au plus', 'Retirez d’abord une heure pour en choisir une autre.');
+      return;
+    }
+    pushError(await setPointHours(on ? s.pointHours.filter((x) => x !== h) : [...s.pointHours, h]));
   };
 
   const checkUpdate = async () => {
@@ -203,7 +221,6 @@ export default function SettingsScreen() {
         />
         <Row
           t={t}
-          last
           icon="alarm-light-outline"
           label="Alertes info urgentes"
           hint={
@@ -221,6 +238,37 @@ export default function SettingsScreen() {
             />
           }
         />
+        <Row
+          t={t}
+          last={!pushAvailable}
+          icon="format-list-bulleted"
+          label="Le point de la journée"
+          hint={
+            !pushAvailable
+              ? 'Disponible dans une prochaine version de l’app'
+              : s.pointHours.length
+                ? `À ${hoursText(s.pointHours)} : les sujets du moment, lisibles dans la notification`
+                : 'Les sujets du moment en une notification, aux heures choisies ci-dessous'
+          }
+        />
+        {pushAvailable ? (
+          <View style={styles.hours}>
+            {POINT_HOURS.map((h) => {
+              const on = s.pointHours.includes(h);
+              return (
+                <Pressable
+                  key={h}
+                  onPress={() => void togglePointHour(h)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  style={[styles.hour, { backgroundColor: on ? t.accent : t.surfaceAlt }]}
+                >
+                  <Text style={[styles.hourText, { color: on ? t.onAccent : t.textMuted }]}>{h} h</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
       </Section>
 
       <Section title="Affichage" t={t}>
@@ -359,5 +407,8 @@ const styles = StyleSheet.create({
   segText: { fontSize: 13.5, fontWeight: '700' },
   apiHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   apiTitle: { flex: 1, marginBottom: 0 },
+  hours: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingBottom: 16, paddingLeft: 66, marginTop: -4 },
+  hour: { minWidth: 56, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  hourText: { fontSize: 14, fontWeight: '800' },
   input: { height: 46, borderRadius: 14, paddingHorizontal: 14, fontSize: 15, marginTop: 10 },
 });

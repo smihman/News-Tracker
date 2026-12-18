@@ -2,6 +2,7 @@ import { adaptItems, articleId, fetchFeed, fetchOgImage, FeedError } from '../..
 import { runAlerts, type AlertEnv } from './alerts.ts';
 import { dueEdition, runDigests } from './digest.ts';
 import { runHourly } from './hourly.ts';
+import { runPoints, runStories } from './stories.ts';
 import { SOURCES, type Source } from './sources.ts';
 
 export interface Env extends AlertEnv {
@@ -129,6 +130,21 @@ export async function runScheduled(env: Env, now: number): Promise<RefreshOutcom
     if (line) console.log('[heure] ' + line);
   } catch (e) {
     console.warn('[heure] ERREUR ' + (e instanceof Error ? e.message : e));
+  }
+
+  // Vue « Sujets » : rangement des brèves des heures analysées (au plus 2 heures par passage)
+  try {
+    for (const line of await runStories(env, now)) console.log('[sujets] ' + line);
+  } catch (e) {
+    console.warn('[sujets] ERREUR ' + (e instanceof Error ? e.message : e));
+  }
+
+  // « Le point » aux heures choisies par chaque téléphone (sans appel IA)
+  try {
+    const line = await runPoints(env, now);
+    if (line) console.log('[point] ' + line);
+  } catch (e) {
+    console.warn('[point] ERREUR ' + (e instanceof Error ? e.message : e));
   }
 
   // Alertes info urgentes (rien sans téléphone inscrit ; l'IA n'est appelée que pour un sujet candidat)

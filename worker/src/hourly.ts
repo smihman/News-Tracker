@@ -5,6 +5,7 @@
 import { generate, parseJsonLoose } from './ai.ts';
 import type { DigestEnv } from './digest.ts';
 import { GENERAL_IDS, SOURCES_BY_ID } from './sources.ts';
+import { storyMeta } from './stories.ts';
 import { clip, hourStart, normText, parisDay, parisHour, previousDay } from './util.ts';
 
 export const THEMES: [string, string][] = [
@@ -25,6 +26,8 @@ export interface HourBreve {
   articles: string[]; // ids
   /** info importante (affichée) ; sinon secondaire (repliée sous « + N autres »). Absent = ancien rapport. */
   top?: boolean;
+  /** sujet du jour (vue « Sujets »), posé par stories.ts après le rapport */
+  s?: string;
 }
 
 export interface HourTheme {
@@ -44,6 +47,8 @@ export interface HourReport {
   count: number;
   themes: HourTheme[];
   model: string | null;
+  /** brèves rangées par sujet (stories.ts) */
+  storied?: boolean;
 }
 
 const MIN = 60_000;
@@ -427,5 +432,7 @@ export async function readHourly(env: DigestEnv, day: string, now: number) {
   }
 
   const total = reports.reduce((n, r) => n + r.count, 0) + pending.length;
-  return { day, today: day === parisDay(now), total, reports, articles, pending, pendingSince };
+  // Vue « Sujets » : titre et thème de chaque sujet (les brèves portent l'identifiant « s »)
+  const stories = await storyMeta(env, day);
+  return { day, today: day === parisDay(now), total, reports, articles, pending, pendingSince, stories };
 }

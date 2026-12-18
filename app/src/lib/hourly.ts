@@ -1,11 +1,15 @@
 // Onglet « Aujourd'hui » : rapports heure par heure servis par le Worker (/hourly).
-import { Storage } from './kv';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { AppState } from 'react-native';
 
+import { buildStories, type Story, type StoryMeta } from '../../../shared/stories.ts';
 import type { Article } from './db';
 import { errorMessage, getJson } from './http';
+import { Storage } from './kv';
 import { apiBase, useSettings } from './settings';
+import { createStore, useStore } from './store';
+
+export { isMajor, type Story, type StoryUpdate } from '../../../shared/stories.ts';
 
 export interface HourArticle {
   id: string;
@@ -22,6 +26,8 @@ export interface HourBreve {
   articles: string[];
   /** info importante ; false = secondaire (repliée). Absent : rapport d'avant le tri, tout est affiché. */
   top?: boolean;
+  /** sujet du jour (vue « Sujets ») */
+  s?: string;
 }
 
 export interface HourTheme {
@@ -51,9 +57,23 @@ export interface HourlyPayload {
   articles: Record<string, HourArticle>;
   pending: HourArticle[];
   pendingSince: number | null;
+  /** titre et thème de chaque sujet du jour (absent sur un ancien serveur) */
+  stories?: Record<string, StoryMeta>;
 }
 
 export type HourlyDay = 'today' | 'hier';
+
+/** Thèmes des rapports horaires, dans l'ordre d'affichage. */
+export const THEME_LABELS: [string, string][] = [
+  ['politique', 'Politique'],
+  ['international', 'International'],
+  ['economie', 'Économie'],
+  ['societe', 'Société'],
+  ['environnement', 'Environnement'],
+  ['sciences', 'Sciences & tech'],
+  ['culture', 'Culture & sport'],
+  ['autre', 'Autres'],
+];
 
 export const THEME_COLORS: Record<string, string> = {
   politique: '#6366F1',
@@ -79,43 +99,62 @@ function readCache(d: HourlyDay): HourlyPayload | null {
   }
 }
 
+/** État partagé (écran Aujourd'hui, compteur de l'onglet) : données et chargement de chaque journée. */
+interface DayState {
+  data: HourlyPayload | null;
+  loading: boolean;
+  error: string | null;
+  fetchedAt: number;
+}
+const initial = (d: HourlyDay): DayState => ({ data: readCache(d), loading: false, error: null, fetchedAt: 0 });
+export const hourlyStore = createStore<Record<HourlyDay, DayState>>({ today: initial('today'), hier: initial('hier') });
+
+const setDay = (d: HourlyDay, patch: Partial<DayState>) => hourlyStore.set((s) => ({ [d]: { ...s[d], ...patch } }));
+const busy: Record<HourlyDay, boolean> = { today: false, hier: false };
+
+/** Recharge une journée (sans `force` : pas plus d'une fois par minute). */
+export async function refreshHourly(which: HourlyDay, force = false): Promise<void> {
+  const api = apiBase();
+  if (!api || busy[which]) return;
+  if (!force && Date.now() - hourlyStore.get()[which].fetchedAt < 60_000) return;
+  busy[which] = true;
+  setDay(which, { loading: true, error: null });
+  try {
+    const payload = await getJson<HourlyPayload>(`${api}/hourly${which === 'hier' ? '?day=hier' : ''}`, 20000);
+    setDay(which, { data: payload, fetchedAt: Date.now() });
+    Storage.setItemSync(cacheKey(which), JSON.stringify(payload));
+  } catch (e) {
+    setDay(which, { error: errorMessage(e) });
+  } finally {
+    busy[which] = false;
+    setDay(which, { loading: false });
+  }
+}
+
 /** Rapports du jour (ou de la veille), rafraîchis à l'ouverture, au retour dans l'app et toutes les 5 min. */
 export function useHourly(which: HourlyDay) {
   const apiUrl = useSettings((s) => s.apiUrl);
-  const [data, setData] = useState<HourlyPayload | null>(() => readCache(which));
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const busy = useRef(false);
-
-  const refresh = useCallback(async () => {
-    const api = apiBase();
-    if (!api || busy.current) return;
-    busy.current = true;
-    setLoading(true);
-    setError(null);
-    try {
-      const payload = await getJson<HourlyPayload>(`${api}/hourly${which === 'hier' ? '?day=hier' : ''}`, 20000);
-      setData(payload);
-      Storage.setItemSync(cacheKey(which), JSON.stringify(payload));
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      busy.current = false;
-      setLoading(false);
-    }
-  }, [which]);
+  const st = useStore(hourlyStore, (s) => s[which]);
 
   useEffect(() => {
-    setData(readCache(which));
-    void refresh();
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && void refresh());
+    void refreshHourly(which);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && void refreshHourly(which));
     // Toutes les 5 min, seulement quand l'app est à l'écran (la veille ne change plus : pas de rafraîchissement)
-    const id = setInterval(() => which === 'today' && AppState.currentState === 'active' && void refresh(), 5 * 60_000);
+    const id = setInterval(() => which === 'today' && AppState.currentState === 'active' && void refreshHourly(which, true), 5 * 60_000);
     return () => {
       sub.remove();
       clearInterval(id);
     };
-  }, [which, apiUrl, refresh]);
+  }, [which, apiUrl]);
 
-  return { data, loading, error, refresh, hasApi: !!apiBase() };
+  const refresh = useCallback(() => refreshHourly(which, true), [which]);
+  return { data: st.data, loading: st.loading, error: st.error, refresh, hasApi: !!apiBase() };
+}
+
+/** Sujets de la journée (vue « Sujets »), triés par importance puis par nombre de médias. */
+export function useStories(data: HourlyPayload | null): Story[] {
+  return useMemo(
+    () => (data?.stories ? buildStories(data.reports, data.stories, (id) => data.articles[id]?.source) : []),
+    [data],
+  );
 }

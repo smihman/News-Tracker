@@ -158,7 +158,7 @@ export async function runAlerts(
   const window = opts.dry && opts.windowMs ? opts.windowMs : WINDOW;
   if (!opts.dry) {
     if (!serviceAccount(env)) return null;
-    const dev = await env.DB.prepare('SELECT COUNT(*) AS n FROM push_devices').first<{ n: number }>();
+    const dev = await env.DB.prepare('SELECT COUNT(*) AS n FROM push_devices WHERE alerts = 1').first<{ n: number }>();
     if (!dev?.n) return null;
   }
 

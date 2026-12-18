@@ -1,11 +1,12 @@
 import { geminiBudget } from './ai.ts';
 import { ALERT_CHANNEL, listAlerts, runAlerts } from './alerts.ts';
-import { registerDevice, sendPush, unregisterDevice, validToken } from './push.ts';
+import { registerDevice, sendPush, unregisterDevice, validToken, type DevicePrefs } from './push.ts';
 import { currentEdition, generateDigest, listDigests, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
 import { refreshNow, runScheduled, type Env } from './refresh.ts';
 import { parseTickers, tickerBrief } from './tickers.ts';
-import { generateHour, readHourly } from './hourly.ts';
-import { parisDay, previousDay } from './util.ts';
+import { generateHour, readHourly, THEMES } from './hourly.ts';
+import { dayStories, pointContent, previewStories, repairStories, runStories } from './stories.ts';
+import { hourStart, parisDay, parisHour, previousDay } from './util.ts';
 import { SOURCES, SOURCES_BY_ID } from './sources.ts';
 
 const CORS: Record<string, string> = {
@@ -68,6 +69,18 @@ async function isAdmin(req: Request, env: Env): Promise<boolean> {
     crypto.subtle.digest('SHA-256', enc.encode(`Bearer ${env.ADMIN_TOKEN}`)),
   ]);
   return crypto.subtle.timingSafeEqual(given, expected);
+}
+
+const THEME_KEYS = new Set(THEMES.map(([k]) => k));
+
+/** Préférences envoyées par l'app à l'inscription (absentes des anciennes versions : alertes seulement). */
+function devicePrefs(body: { alerts?: unknown; points?: unknown; hide?: unknown }): DevicePrefs | undefined {
+  if (body.alerts === undefined && body.points === undefined) return undefined;
+  const points = Array.isArray(body.points)
+    ? [...new Set(body.points.filter((h): h is number => Number.isInteger(h) && h >= 0 && h <= 23))].sort((a, b) => a - b).slice(0, 4)
+    : [];
+  const hide = Array.isArray(body.hide) ? [...new Set(body.hide.filter((k): k is string => typeof k === 'string' && THEME_KEYS.has(k)))] : [];
+  return { alerts: body.alerts !== false, points, hide };
 }
 
 interface ArticleRow {
@@ -242,10 +255,10 @@ export default {
         }));
       }
       if (req.method === 'POST' && (url.pathname === '/push/register' || url.pathname === '/push/unregister')) {
-        const body = (await req.json().catch(() => ({}))) as { token?: unknown };
+        const body = (await req.json().catch(() => ({}))) as { token?: unknown; alerts?: unknown; points?: unknown; hide?: unknown };
         if (!validToken(body.token)) return json({ error: 'jeton invalide' }, 400);
         if (url.pathname === '/push/unregister') await unregisterDevice(env, body.token);
-        else if (!(await registerDevice(env, body.token, Date.now()))) return json({ error: 'jeton refusé' }, 403);
+        else if (!(await registerDevice(env, body.token, Date.now(), devicePrefs(body)))) return json({ error: 'jeton refusé' }, 403);
         return json({ ok: true });
       }
 
@@ -266,6 +279,43 @@ export default {
         return json(await runAlerts(env, Date.now(), { dry: url.searchParams.get('dry') !== '0', windowMs: hours * 3_600_000 }));
       }
       // Notification d'essai vers tous les téléphones inscrits
+      // Vue « Sujets » : ?day=AAAA-MM-JJ|hier ; &dry=1 : essai à blanc de toute la journée (rien n'est enregistré)
+      // Réparation sans IA des sujets d'une journée (garde-fou « au moins un mot commun »)
+      if (req.method === 'POST' && url.pathname === '/admin/stories/repair') {
+        if (!authorized) return json({ error: 'unauthorized' }, 401);
+        const day = url.searchParams.get('day') || parisDay(Date.now());
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return json({ error: 'jour invalide' }, 400);
+        return json({ line: await repairStories(env, day, Date.now()) });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/admin/stories') {
+        if (!authorized) return json({ error: 'unauthorized' }, 401);
+        const now = Date.now();
+        const p = url.searchParams.get('day');
+        const day = p === 'hier' ? previousDay(parisDay(now)) : p && /^\d{4}-\d{2}-\d{2}$/.test(p) ? p : parisDay(now);
+        if (url.searchParams.get('dry') === '1') {
+          const { lines, stories } = await previewStories(env, day, now);
+          return json({
+            lines,
+            count: stories.length,
+            top: stories.filter((s) => s.top).length,
+            stories: stories.map((s) => ({ id: s.id, title: s.title, theme: s.theme, top: s.top, updates: s.updates.map((u) => `${u.hour} h · ${u.text}`) })),
+          });
+        }
+        const max = Math.min(Math.max(Number(url.searchParams.get('max')) || 4, 1), 24);
+        return json({ lines: await runStories(env, now, max, day) });
+      }
+      // « Le point » : envoi immédiat à tous les téléphones qui l'ont activé (essai)
+      if (req.method === 'POST' && url.pathname === '/admin/point-test') {
+        if (!authorized) return json({ error: 'unauthorized' }, 401);
+        const now = Date.now();
+        const { results } = await env.DB.prepare("SELECT token FROM push_devices WHERE points != '[]'").all<{ token: string }>();
+        const content = pointContent(await dayStories(env, parisDay(now)), hourStart(parisDay(now), 5), [], parisHour(now));
+        if (!content) return json({ error: 'aucun sujet important aujourd’hui' }, 404);
+        if (!results.length) return json({ devices: 0, content });
+        const r = await sendPush(env, { ...content, title: `${content.title} (essai)`, channelId: 'point', data: { url: '/aujourdhui' } }, results.map((x) => x.token));
+        return json({ ...r, content });
+      }
       if (req.method === 'POST' && url.pathname === '/admin/push-test') {
         if (!authorized) return json({ error: 'unauthorized' }, 401);
         return json(

@@ -9,7 +9,7 @@ import { cleanImageCacheIfDue } from '../lib/images';
 import { CONTENT_MAX, SIDEBAR, useWide } from '../lib/layout';
 import { listenNotificationTaps } from '../lib/launch';
 import { restoreDigestNotifications } from '../lib/notifications';
-import { restoreUrgentAlerts } from '../lib/push';
+import { restorePush } from '../lib/push';
 import { settingsStore } from '../lib/settings';
 import { WEB } from '../lib/web';
 import { useTheme } from '../theme';
@@ -27,7 +27,7 @@ export default function RootLayout() {
     void cleanImageCacheIfDue();
     // La tâche d'alertes est réenregistrée à chaque lancement (sans effet si déjà active)
     void setTickerAlertsTask(settingsStore.get().tickerAlerts).catch(() => {});
-    const stopAlerts = restoreUrgentAlerts();
+    const stopAlerts = restorePush();
     const stopTaps = listenNotificationTaps(t.surface);
     return () => {
       stopTaps();
