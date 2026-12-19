@@ -206,8 +206,8 @@ export async function runAlerts(
   } = {};
   let model: string | undefined;
   try {
-    // Économie : Workers AI uniquement, jamais Gemini
-    const r = await generate({ ...env, AI_FORCE: 'workers' }, SYSTEM, prompt(lines, recentAlerts.map((a) => a.title)), 600);
+    // Workers AI (gratuit) ; Gemini seulement si Workers AI est indisponible ou son quota épuisé
+    const r = await generate({ ...env, AI_FORCE: 'workers-first', GEMINI_KEEP: 8 }, SYSTEM, prompt(lines, recentAlerts.map((a) => a.title)), 600);
     raw = parseJsonLoose(r.text);
     model = r.model;
   } catch (e) {

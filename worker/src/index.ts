@@ -1,4 +1,4 @@
-import { geminiBudget, recentAiErrors } from './ai.ts';
+import { geminiBudget, recentAiErrors, type AiResult } from './ai.ts';
 import { ALERT_CHANNEL, listAlerts, runAlerts } from './alerts.ts';
 import { registerDevice, sendPush, unregisterDevice, validToken, type DevicePrefs } from './push.ts';
 import { currentEdition, generateDigest, listDigests, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
@@ -332,6 +332,51 @@ export default {
         if (!authorized) return json({ error: 'unauthorized' }, 401);
         const source = url.searchParams.get('source') ?? undefined;
         return json({ outcomes: await refreshNow(env, Date.now(), source) });
+      }
+      // Comparaison de modèles Workers AI, à blanc (rien n'est enregistré ni montré dans l'app) :
+      // ?task=hour&hour=10[&day=…] ou ?task=digest&kind=general|finance[&edition=…], &model=@cf/…
+      if (req.method === 'POST' && url.pathname === '/admin/compare') {
+        if (!authorized) return json({ error: 'unauthorized' }, 401);
+        const model = url.searchParams.get('model') ?? '';
+        if (!model.startsWith('@cf/')) return json({ error: 'model @cf/… requis' }, 400);
+        // ?task=raw : réponse brute du modèle sur une consigne courte (format de sortie, champs)
+        if (url.searchParams.get('task') === 'raw') {
+          const extra = JSON.parse(url.searchParams.get('extra') ?? '{}') as Record<string, unknown>;
+          const raw = await env.AI.run(model as Parameters<Ai['run']>[0], {
+            messages: [
+              { role: 'system', content: 'Tu réponds uniquement en JSON.' },
+              { role: 'user', content: 'Résume en une phrase : « Le Sénat adopte le budget 2027 après une nuit de débats. » Réponds avec {"t":"…"}' },
+            ],
+            max_tokens: 300,
+            ...extra,
+          } as never);
+          return json({ model, raw });
+        }
+        const now = Date.now();
+        const trace: AiResult[] = [];
+        const testEnv = { ...env, AI_MODEL: model, AI_FALLBACK_MODEL: model, AI_FORCE: 'workers' as const, TRACE: trace };
+        const t0 = Date.now();
+        let output: unknown;
+        try {
+          if (url.searchParams.get('task') === 'digest') {
+            const edition = (url.searchParams.get('edition') as Edition | null) ?? currentEdition(now, env.DIGEST_TIMES);
+            output = await generateDigest(testEnv, kind, edition, now, false);
+          } else {
+            const day = url.searchParams.get('day') ?? parisDay(now);
+            output = await generateHour(testEnv, day, Number(url.searchParams.get('hour') ?? 0), now, false);
+          }
+        } catch (e) {
+          output = { error: e instanceof Error ? e.message : String(e) };
+        }
+        const sum = (f: (r: AiResult) => number) => trace.reduce((a, r) => a + f(r), 0);
+        return json({
+          model,
+          ms: Date.now() - t0,
+          calls: trace.length,
+          tokensIn: sum((r) => r.usage?.tokensIn ?? 0),
+          tokensOut: sum((r) => r.usage?.tokensOut ?? 0),
+          output,
+        });
       }
       if (req.method === 'POST' && url.pathname === '/admin/digest') {
         if (!authorized) return json({ error: 'unauthorized' }, 401);

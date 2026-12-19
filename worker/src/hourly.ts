@@ -214,7 +214,7 @@ function sameEvent(a: string, b: string): boolean {
   return inter / Math.max(1, Math.min(wa.size, wb.size)) >= 0.6;
 }
 
-export async function generateHour(env: DigestEnv, day: string, hour: number, now: number): Promise<HourReport> {
+export async function generateHour(env: DigestEnv, day: string, hour: number, now: number, save = true): Promise<HourReport> {
   const span = spanOf(hour);
   const rows = await hourRows(env, day, hour, span);
   const base = { day, hour, generatedAt: now, count: rows.length, ...(span > 1 ? { endHour: hour + span } : {}) };
@@ -283,11 +283,11 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
         })
         .join('\n');
       const shortIds = chunk.map((_, i) => `a${i + 1}`);
-      // Économie : jamais Gemini (payant) pour ces analyses quotidiennes, Workers AI uniquement.
+      // Workers AI (gratuit) ; Gemini seulement si Workers AI est indisponible ou son quota épuisé.
       // En cas d'échec, les infos gardent leur titre ; l'heure est retentée plus tard (voir runHourly).
       let raw: RawHour = {};
       try {
-        const r = await generate({ ...env, AI_FORCE: 'workers' }, SYSTEM, prompt(lines, hour, shortIds, span), 3500);
+        const r = await generate({ ...env, AI_FORCE: 'workers-first', GEMINI_KEEP: 8 }, SYSTEM, prompt(lines, hour, shortIds, span), 3500);
         raw = parseJsonLoose(r.text);
         model = r.model;
       } catch (e) {
@@ -344,7 +344,7 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
           .map((b) => `- ${b.text}`)
           .join('\n');
         const r = await generate(
-          { ...env, AI_FORCE: 'workers' },
+          { ...env, AI_FORCE: 'workers-first', GEMINI_KEEP: 8 },
           SYSTEM,
           `Voici les principales brèves d'une heure d'actualité :\n${list}\n\nÉcris 2 ou 3 phrases factuelles (60 mots maximum au total) qui donnent les informations les plus importantes, de thèmes différents si possible, sans mentionner l'heure. Réponds avec ce JSON exact : {"headline":"…"}`,
           400,
@@ -359,9 +359,10 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
     report = { ...base, headline: clip(headline, 480), themes, model };
   }
 
-  await env.DB.prepare('INSERT OR REPLACE INTO hourly_reports (day, hour, created_at, data) VALUES (?, ?, ?, ?)')
-    .bind(day, hour, now, JSON.stringify(report))
-    .run();
+  if (save)
+    await env.DB.prepare('INSERT OR REPLACE INTO hourly_reports (day, hour, created_at, data) VALUES (?, ?, ?, ?)')
+      .bind(day, hour, now, JSON.stringify(report))
+      .run();
   return report;
 }
 

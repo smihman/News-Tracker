@@ -223,7 +223,7 @@ const str = (v: unknown, max: number): string => (typeof v === 'string' ? clip(v
 const strList = (v: unknown, maxItems: number, maxLen: number): string[] =>
   Array.isArray(v) ? v.map((x) => str(x, maxLen)).filter(Boolean).slice(0, maxItems) : [];
 
-export async function generateDigest(env: DigestEnv, kind: DigestKind, edition: Edition, now: number): Promise<DigestData> {
+export async function generateDigest(env: DigestEnv, kind: DigestKind, edition: Edition, now: number, save = true): Promise<DigestData> {
   // Fenêtre : depuis l'édition précédente du même type (entre 6 h et 18 h)
   const prev = await env.DB.prepare('SELECT created_at FROM digests WHERE kind = ? ORDER BY created_at DESC LIMIT 1')
     .bind(kind)
@@ -309,9 +309,10 @@ export async function generateDigest(env: DigestEnv, kind: DigestKind, edition: 
     promptLines: packed.length,
     usage,
   };
-  await env.DB.prepare('INSERT OR REPLACE INTO digests (id, kind, edition, created_at, model, data) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(digest.id, kind, edition, now, model, JSON.stringify(digest))
-    .run();
+  if (save)
+    await env.DB.prepare('INSERT OR REPLACE INTO digests (id, kind, edition, created_at, model, data) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(digest.id, kind, edition, now, model, JSON.stringify(digest))
+      .run();
   return digest;
 }
 

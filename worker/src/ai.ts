@@ -17,8 +17,12 @@ export interface AiEnv {
   GEMINI_FALLBACK_MODEL?: string;
   /** « fallback » (défaut) : Gemini seulement si Workers AI échoue ; « primary » : Gemini d'abord */
   GEMINI_ROLE?: string;
+  /** comparaison de modèles (/admin/compare) : chaque réponse réussie y est ajoutée */
+  TRACE?: AiResult[];
   /** usage interne (tests) : forcer un fournisseur */
-  AI_FORCE?: 'gemini' | 'workers';
+  AI_FORCE?: 'gemini' | 'workers' | 'workers-first';
+  /** appels Gemini du jour à laisser libres (pour les résumés) quand Gemini ne sert que de secours */
+  GEMINI_KEEP?: number;
   /** Prix Gemini en $ par million de tokens (entrée / sortie), pour le plafond de dépense */
   GEMINI_PRICE_IN?: string;
   GEMINI_PRICE_OUT?: string;
@@ -46,8 +50,13 @@ export interface AiResult {
   ms: number;
 }
 
-const DEFAULT_MODEL = '@cf/mistralai/mistral-small-3.1-24b-instruct';
-const DEFAULT_FALLBACK = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+/** Quota gratuit Workers AI épuisé jusqu'à cet instant (mémoire de l'instance, remis à zéro à 00 h UTC). */
+let workersQuotaUntil = 0;
+
+/** Modèles Workers AI dont on coupe la réflexion interne (chat_template_kwargs.enable_thinking). */
+const THINKING_MODELS = /gemma-4|glm-|qwen3/;
+const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
+const DEFAULT_FALLBACK = '@cf/mistralai/mistral-small-3.1-24b-instruct';
 
 function usage(tokensIn: number | undefined, tokensOut: number | undefined, priceIn = 0, priceOut = 0): AiUsage | null {
   if (!tokensIn && !tokensOut) return null;
@@ -180,6 +189,8 @@ async function gemini(env: AiEnv, system: string, user: string, maxTokens: numbe
   // Plafond de dépense : on vérifie AVANT d'appeler (sinon repli sur Workers AI, gratuit)
   const budget = await geminiBudget(env);
   if (!budget.available) throw new Error(`Gemini non utilisé : ${budget.reason}`);
+  if (env.GEMINI_KEEP && budget.callsToday >= budget.maxCallsPerDay - env.GEMINI_KEEP)
+    throw new Error(`Gemini non utilisé : ${env.GEMINI_KEEP} appels gardés pour les résumés du jour`);
 
   // Flash-Lite : le moins cher, suffisant pour de la synthèse. Les serveurs de Google saturent
   // par modèle (503), donc on essaie plusieurs Flash-Lite avant Flash.
@@ -261,6 +272,8 @@ async function workersAi(env: AiEnv, model: string, system: string, user: string
     ],
     max_tokens: maxTokens,
     temperature: 0.3,
+    // Gemma 4, GLM, Qwen3 « réfléchissent » avant de répondre (lent, facturé comme de la sortie) : inutile pour résumer
+    ...(THINKING_MODELS.test(model) ? { chat_template_kwargs: { enable_thinking: false } } : {}),
   } as never)) as unknown;
   // Selon le modèle : { response: string | object } ou format OpenAI { choices: [...] }
   const o = out as {
@@ -274,6 +287,8 @@ async function workersAi(env: AiEnv, model: string, system: string, user: string
   else if (o?.response && typeof o.response === 'object') text = JSON.stringify(o.response);
   else if (o?.choices?.[0]?.message?.content) text = o.choices[0].message.content;
   else if (Array.isArray(o?.output)) text = o.output.filter((x) => x.type === 'message').flatMap((x) => x.content ?? []).map((c) => c.text ?? '').join('');
+  // Modèles « qui réfléchissent » (Qwen3…) : on retire le raisonnement pour ne garder que la réponse
+  text = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
   if (!text) throw new Error(`${model} : réponse vide`);
   // Workers AI : allocation gratuite, coût 0 ; on garde les tokens pour le suivi
   const u = usage(o.usage?.prompt_tokens, o.usage?.completion_tokens);
@@ -293,11 +308,14 @@ export async function generate(env: AiEnv, system: string, user: string, maxToke
   const g = tag(() => gemini(env, system, user, maxTokens, schema), 'gemini');
   const w1 = tag(() => workersAi(env, env.AI_MODEL || DEFAULT_MODEL, system, user, maxTokens), 'workers-ai');
   const w2 = tag(() => workersAi(env, env.AI_FALLBACK_MODEL || DEFAULT_FALLBACK, system, user, maxTokens), 'workers-ai');
+  const quotaOut = Date.now() < workersQuotaUntil;
   const hasGemini = !!env.GEMINI_API_KEY;
 
   let attempts: Attempt[];
   if (env.AI_FORCE === 'gemini') attempts = hasGemini ? [g] : [];
   else if (env.AI_FORCE === 'workers') attempts = [w1, w2];
+  // Workers AI d'abord (gratuit), Gemini seulement si Workers AI est en panne ou son quota du jour épuisé
+  else if (env.AI_FORCE === 'workers-first') attempts = hasGemini ? [w1, w2, g] : [w1, w2];
   else if (hasGemini && env.GEMINI_ROLE === 'primary') attempts = [g, w1, w2];
   else if (hasGemini) attempts = [w1, g, w2];
   else attempts = [w1, w2];
@@ -305,8 +323,14 @@ export async function generate(env: AiEnv, system: string, user: string, maxToke
 
   const errors: string[] = [];
   for (const attempt of attempts) {
+    // Quota gratuit Workers AI épuisé : inutile de réessayer avant sa remise à zéro (00 h UTC)
+    if (attempt.provider === 'workers-ai' && (quotaOut || Date.now() < workersQuotaUntil)) {
+      errors.push('Workers AI : quota du jour épuisé');
+      continue;
+    }
     try {
       const r = await attempt();
+      env.TRACE?.push(r);
       console.log(
         `[ia] ${r.model} · ${r.ms} ms · ${r.usage ? `${r.usage.tokensIn} tokens entrée + ${r.usage.tokensOut} sortie · ~${r.usage.costUsd} $` : 'usage non communiqué'}`,
       );
@@ -314,6 +338,10 @@ export async function generate(env: AiEnv, system: string, user: string, maxToke
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       errors.push(msg);
+      if (attempt.provider === 'workers-ai' && /4006|daily free allocation/i.test(msg)) {
+        const d = new Date();
+        workersQuotaUntil = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+      }
       // Budget/plafond atteint : choix voulu, pas une panne
       if (!msg.startsWith('Gemini non utilisé')) await recordError(env, attempt.provider ?? '?', msg);
     }

@@ -161,9 +161,10 @@ const metaOf = (known: DayStory[]): Record<string, StoryMeta> => Object.fromEntr
  * le budget le permet, en gardant 8 appels par jour d'avance pour les résumés du jour ; sinon Workers AI.
  */
 async function storiesAiEnv(env: DigestEnv): Promise<DigestEnv> {
-  if (env.STORIES_AI !== 'gemini' || env.AI_FORCE) return { ...env, AI_FORCE: 'workers' };
+  const workersFirst: DigestEnv = { ...env, AI_FORCE: 'workers-first', GEMINI_KEEP: 8 };
+  if (env.STORIES_AI !== 'gemini' || env.AI_FORCE) return workersFirst;
   const b = await geminiBudget(env);
-  if (!b.available || b.callsToday >= b.maxCallsPerDay - 8) return { ...env, AI_FORCE: 'workers' };
+  if (!b.available || b.callsToday >= b.maxCallsPerDay - 8) return workersFirst;
   return { ...env, GEMINI_ROLE: 'primary' };
 }
 

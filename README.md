@@ -107,7 +107,7 @@ npm run deploy                   # déploiement manuel (sinon : GitHub Actions)
 ### Alertes info urgentes
 
 À chaque passage du cron, les titres des 2 dernières heures sont regroupés par sujet. Un sujet repris par 3 médias
-(ou 2 avec un mot d'urgence : attentat, séisme, démission…) est soumis à Workers AI, qui décide s'il mérite une alerte
+(ou 2 avec un mot d'urgence : attentat, séisme, démission…) est soumis à l'IA (Workers AI), qui décide s'il mérite une alerte
 (« majeur » ou « grande annonce »). Garde-fous : 6 alertes par jour au plus (`ALERTS_MAX_PER_DAY`), la nuit
 (23 h → 7 h) seulement le niveau « majeur », une catastrophe à l'étranger seulement au-delà de 100 morts, jamais
 deux alertes sur le même événement. Rien n'est examiné tant qu'aucun téléphone n'est inscrit.
@@ -137,11 +137,13 @@ ouvrir l'app (thèmes masqués exclus). Aucun appel IA : le texte vient des suje
 | Tâche | Fournisseur | Secours |
 |---|---|---|
 | 6 résumés du jour (L'essentiel et Finance, 7 h · 12 h · 18 h) | **Gemini Flash-Lite** (`DIGEST_AI: "gemini"`) | Workers AI |
-| Sujets du jour (≈ 20 appels/jour) | **Gemini Flash-Lite** (`STORIES_AI: "gemini"`) | Workers AI |
-| Rapports horaires, alertes, Mes actions | **Workers AI** (Mistral Small 3.1, allocation gratuite) | Gemini, puis Llama 3.3 70B |
+| Rapports horaires, sujets du jour, alertes, Mes actions | **Workers AI** : Gemma 4 26B (`AI_MODEL`), allocation gratuite | Mistral Small 3.1, puis Gemini |
 
-Les sujets du jour laissent toujours 8 appels Gemini de marge par jour aux résumés. Gemini n'intervient que si une
-clé est configurée (Google AI Studio) :
+Modèle Workers AI choisi après comparaison sur les mêmes articles (19/12) : Gemma 4 26B écrit aussi bien ou mieux que
+Mistral Small 3.1 pour 2 à 3 fois moins de quota (« réflexion » interne désactivée, inutile pour résumer).
+Le quota gratuit de Workers AI (10 000 neurones par jour, **pour tout le compte Cloudflare**, remis à zéro à 00 h UTC)
+épuisé, ces tâches passent sur Gemini jusqu'à minuit UTC, en laissant toujours 8 appels du jour aux résumés.
+`STORIES_AI: "gemini"` remet les sujets du jour sur Gemini. Gemini n'intervient que si une clé est configurée (Google AI Studio) :
 
 ```bash
 cd worker && npx wrangler secret put GEMINI_API_KEY
@@ -149,9 +151,10 @@ cd worker && npx wrangler secret put GEMINI_API_KEY
 
 **Plafond de dépense Gemini : 5 € / mois** (`GEMINI_BUDGET_EUR`). La dépense est estimée à chaque appel (tokens × prix
 volontairement surestimés), enregistrée dans D1, et Gemini n'est plus appelé au-delà de 90 % du plafond ni au-delà
-de 45 appels par jour (`GEMINI_MAX_CALLS_PER_DAY`) : tout repasse alors sur Workers AI (gratuit). Estimation : ≈ 2 € / mois.
+de 90 appels par jour (`GEMINI_MAX_CALLS_PER_DAY`). Estimation : < 1 € / mois (davantage les jours où le quota Workers AI est épuisé).
 
 `GET /usage?days=7` : budget, consommation et **derniers échecs IA** (`recentErrors` : Gemini saturé, quota…).
-Test : `POST /admin/digest?kind=general&provider=gemini`.
+Test : `POST /admin/digest?kind=general&provider=gemini`. Comparer un modèle Workers AI, à blanc (rien n'est enregistré) :
+`POST /admin/compare?model=@cf/…&task=hour&hour=11` ou `&task=digest&kind=general`.
 
 Horaires des éditions : variable `DIGEST_TIMES` de `wrangler.jsonc` (heure de Paris).
