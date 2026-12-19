@@ -283,11 +283,10 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
         })
         .join('\n');
       const shortIds = chunk.map((_, i) => `a${i + 1}`);
-      // Workers AI (gratuit) ; Gemini seulement si Workers AI est indisponible ou son quota épuisé.
-      // En cas d'échec, les infos gardent leur titre ; l'heure est retentée plus tard (voir runHourly).
+      // Workers AI uniquement (gratuit). En cas d'échec (quota épuisé…), les infos gardent leur titre ; l'heure est retentée plus tard (voir runHourly).
       let raw: RawHour = {};
       try {
-        const r = await generate({ ...env, AI_FORCE: 'workers-first', GEMINI_KEEP: 8 }, SYSTEM, prompt(lines, hour, shortIds, span), 3500);
+        const r = await generate(env, SYSTEM, prompt(lines, hour, shortIds, span), 3500);
         raw = parseJsonLoose(r.text);
         model = r.model;
       } catch (e) {
@@ -344,7 +343,7 @@ export async function generateHour(env: DigestEnv, day: string, hour: number, no
           .map((b) => `- ${b.text}`)
           .join('\n');
         const r = await generate(
-          { ...env, AI_FORCE: 'workers-first', GEMINI_KEEP: 8 },
+          env,
           SYSTEM,
           `Voici les principales brèves d'une heure d'actualité :\n${list}\n\nÉcris 2 ou 3 phrases factuelles (60 mots maximum au total) qui donnent les informations les plus importantes, de thèmes différents si possible, sans mentionner l'heure. Réponds avec ce JSON exact : {"headline":"…"}`,
           400,

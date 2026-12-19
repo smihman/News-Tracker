@@ -29,26 +29,16 @@
     "RETENTION_DAYS": "90",
     "IMAGE_ENRICH_LIMIT": "6",
     "DIGEST_TIMES": "07:00,12:00,18:00",
-    // Workers AI : Gemma 4 26B (comparatif du 19/12 : qualité égale ou meilleure que Mistral Small 3.1,
-    // 2 à 3 fois moins de quota gratuit consommé). Secours : Mistral Small 3.1.
+    // IA gratuite (Workers AI) pour tout : Gemma 4 26B (comparatif du 19/12 : qualité égale ou meilleure que
+    // Mistral Small 3.1, 2 à 3 fois moins de quota). Secours gratuit : Mistral Small 3.1.
     "AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "AI_FALLBACK_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
 
-    // Répartition de l'IA (chacun sert de secours à l'autre) :
-    // - Gemini : les 6 résumés du jour (peu d'appels, qualité) ;
-    // - Workers AI (gratuit) : rapports heure par heure, rangement par sujet, alertes, Mes actions.
-    // "workers" : tout sur Workers AI ; STORIES_AI "gemini" : le rangement par sujet sur Gemini.
-    "DIGEST_AI": "gemini",
-    "STORIES_AI": "workers",
-    // Essai : les résumés sont aussi écrits par ce modèle, sans être publiés (GET /admin/digest-trials).
-    // Supprimer la ligne pour arrêter l'essai ; DIGEST_AI "workers" pour basculer les résumés sur Workers AI.
-    "DIGEST_TRIAL_MODEL": "@cf/google/gemma-4-26b-a4b-it",
-
-    // Plafond Gemini : au-delà de 90 % du budget mensuel ou de 90 appels/jour, Gemini n'est plus appelé.
-    // Secours des tâches Workers AI (quota épuisé) : 8 appels/jour restent toujours réservés aux résumés.
+    // Gemini (payant) : dernier recours, seulement pour l'important (résumés du jour, alertes), si Workers AI
+    // est en panne ou son quota épuisé. Coupé au-delà de 90 % du budget mensuel ou du plafond d'appels/jour.
     // Prix en $ par million de tokens, volontairement surestimés pour ne jamais dépasser le plafond.
     "GEMINI_BUDGET_EUR": "5",
-    "GEMINI_MAX_CALLS_PER_DAY": "90",
+    "GEMINI_MAX_CALLS_PER_DAY": "30",
     "GEMINI_PRICE_IN": "0.30",
     "GEMINI_PRICE_OUT": "2.50",
     "EUR_PER_USD": "0.95",
@@ -57,7 +47,6 @@
     "TICKER_BRIEFS_PER_DAY": "24",
     "ALERTS_MAX_PER_DAY": "6"
   }
-  // Secrets : ADMIN_TOKEN (obligatoire), GEMINI_API_KEY (facultatif : résumés du jour, et secours si Workers AI échoue),
+  // Secrets : ADMIN_TOKEN (obligatoire), GEMINI_API_KEY (facultatif : dernier recours des résumés et alertes),
   // FCM_SERVICE_ACCOUNT (facultatif : alertes push).
-  // Pour faire passer Gemini en premier partout (y compris Mes actions) : ajouter "GEMINI_ROLE": "primary" dans vars.
 }

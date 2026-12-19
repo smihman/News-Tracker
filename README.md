@@ -129,7 +129,7 @@ cd worker && npx wrangler secret put FCM_SERVICE_ACCOUNT < chemin/vers/compte-de
 Chaque heure est résumée une fois terminée ; **la nuit (1 h → 6 h) forme un seul rapport** (moins d'appels IA, une
 seule carte à lire au réveil). Les articles arrivés en retard rejoignent le rapport de leur heure.
 
-Après chaque rapport horaire, l'IA range chaque info importante dans un sujet du jour existant ou en ouvre un
+Après chaque rapport horaire, l'IA (Workers AI) range chaque info importante dans un sujet du jour existant ou en ouvre un
 nouveau (titre de 6 mots au plus) ; les infos secondaires sont rattachées par ressemblance, sans IA. Garde-fou : une
 info sans aucun mot significatif commun avec le sujet proposé en ouvre un nouveau (mieux vaut deux sujets proches
 qu'un mélange). Un **grand sujet** est repris par au moins 2 médias ou suivi sur plusieurs heures. Dans L'essentiel,
@@ -138,18 +138,23 @@ chaque bloc d'une édition est relié au sujet du jour qui partage le plus d'art
 « Le point » : aux heures choisies dans l'app (4 au plus), une notification liste 3-4 sujets du moment, lisibles sans
 ouvrir l'app (thèmes masqués exclus). Aucun appel IA : le texte vient des sujets déjà rangés.
 
-### IA : partage entre Gemini et Workers AI
+### IA : gratuite d'abord, payante seulement pour l'important
 
-| Tâche | Fournisseur | Secours |
-|---|---|---|
-| 6 résumés du jour (L'essentiel et Finance, 7 h · 12 h · 18 h) | **Gemini Flash-Lite** (`DIGEST_AI: "gemini"`) | Workers AI |
-| Rapports horaires, sujets du jour, alertes, Mes actions | **Workers AI** : Gemma 4 26B (`AI_MODEL`), allocation gratuite | Mistral Small 3.1, puis Gemini |
+Tout est écrit par **Workers AI** (allocation gratuite de Cloudflare) : **Gemma 4 26B** (`AI_MODEL`), secours
+**Mistral Small 3.1** (`AI_FALLBACK_MODEL`). **Gemini Flash-Lite** (payant, plafonné) n'est appelé qu'en dernier
+recours, et seulement pour l'important :
 
-Modèle Workers AI choisi après comparaison sur les mêmes articles (19/12) : Gemma 4 26B écrit aussi bien ou mieux que
-Mistral Small 3.1 pour 2 à 3 fois moins de quota (« réflexion » interne désactivée, inutile pour résumer).
-Le quota gratuit de Workers AI (10 000 neurones par jour, **pour tout le compte Cloudflare**, remis à zéro à 00 h UTC)
-épuisé, ces tâches passent sur Gemini jusqu'à minuit UTC, en laissant toujours 8 appels du jour aux résumés.
-`STORIES_AI: "gemini"` remet les sujets du jour sur Gemini. Gemini n'intervient que si une clé est configurée (Google AI Studio) :
+| Tâche | Si Workers AI est indisponible ou son quota épuisé |
+|---|---|
+| 6 résumés du jour (L'essentiel et Finance, 7 h · 12 h · 18 h), alertes info | **Gemini** (payant) |
+| Rapports horaires, sujets du jour, Mes actions | rien de payant : les infos gardent leur titre, l'heure est rattrapée après la remise à zéro du quota |
+
+Gemma 4 a été choisi après comparaison sur les mêmes articles (19/12) : aussi bon ou meilleur que Mistral Small 3.1 et
+que Gemini sur les résumés (plus de « regards croisés » valides), pour 2 à 3 fois moins de quota (« réflexion »
+interne désactivée, inutile pour résumer). Le quota gratuit de Workers AI : 10 000 neurones par jour, **pour tout le
+compte Cloudflare**, remis à zéro à 00 h UTC.
+
+Gemini n'intervient que si une clé est configurée (Google AI Studio) :
 
 ```bash
 cd worker && npx wrangler secret put GEMINI_API_KEY
@@ -157,22 +162,11 @@ cd worker && npx wrangler secret put GEMINI_API_KEY
 
 **Plafond de dépense Gemini : 5 € / mois** (`GEMINI_BUDGET_EUR`). La dépense est estimée à chaque appel (tokens × prix
 volontairement surestimés), enregistrée dans D1, et Gemini n'est plus appelé au-delà de 90 % du plafond ni au-delà
-de 90 appels par jour (`GEMINI_MAX_CALLS_PER_DAY`). Estimation : < 1 € / mois (davantage les jours où le quota Workers AI est épuisé).
-
-**Clé Gemini gratuite (facultative)** : une clé créée dans un projet Google **sans facturation** (offre gratuite, quotas
-journaliers ; Google peut utiliser les textes envoyés, ici des articles publics) est essayée avant la clé payante,
-qui ne sert plus qu'en dernier recours :
-
-```bash
-cd worker && npx wrangler secret put GEMINI_FREE_API_KEY
-```
-
-**Essai d'un modèle sur les résumés** : `DIGEST_TRIAL_MODEL` fait aussi écrire chaque résumé par ce modèle, sans le
-publier ; comparaison avec le résumé publié : `GET /admin/digest-trials`.
+de 30 appels par jour (`GEMINI_MAX_CALLS_PER_DAY`). En temps normal : 0 €.
 
 `GET /usage?days=7` : budget Gemini, **neurones Workers AI du jour** (`workersAi`, journée UTC, quota 10 000),
-consommation et **derniers échecs IA** (`recentErrors` : Gemini saturé, quota…).
-Test : `POST /admin/digest?kind=general&provider=gemini`. Comparer un modèle Workers AI, à blanc (rien n'est enregistré) :
-`POST /admin/compare?model=@cf/…&task=hour&hour=11` ou `&task=digest&kind=general`.
+consommation et **derniers échecs IA** (`recentErrors` : quota épuisé, Gemini saturé…).
+Test : `POST /admin/digest?kind=general&provider=gemini|workers`. Comparer un modèle Workers AI, à blanc (rien
+n'est enregistré) : `POST /admin/compare?model=@cf/…&task=hour&hour=11` ou `&task=digest&kind=general`.
 
 Horaires des éditions : variable `DIGEST_TIMES` de `wrangler.jsonc` (heure de Paris).

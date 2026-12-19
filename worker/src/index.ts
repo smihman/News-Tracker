@@ -1,7 +1,7 @@
 import { geminiBudget, recentAiErrors, workersAiToday, type AiResult } from './ai.ts';
 import { ALERT_CHANNEL, listAlerts, runAlerts } from './alerts.ts';
 import { registerDevice, sendPush, unregisterDevice, validToken, type DevicePrefs } from './push.ts';
-import { currentEdition, generateDigest, listDigests, listTrials, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
+import { currentEdition, generateDigest, listDigests, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
 import { refreshNow, runScheduled, type Env } from './refresh.ts';
 import { parseTickers, tickerBrief } from './tickers.ts';
 import { generateHour, readHourly, THEMES } from './hourly.ts';
@@ -344,19 +344,6 @@ export default {
         if (!authorized) return json({ error: 'unauthorized' }, 401);
         const model = url.searchParams.get('model') ?? '';
         if (!model.startsWith('@cf/')) return json({ error: 'model @cf/… requis' }, 400);
-        // ?task=raw : réponse brute du modèle sur une consigne courte (format de sortie, champs)
-        if (url.searchParams.get('task') === 'raw') {
-          const extra = JSON.parse(url.searchParams.get('extra') ?? '{}') as Record<string, unknown>;
-          const raw = await env.AI.run(model as Parameters<Ai['run']>[0], {
-            messages: [
-              { role: 'system', content: 'Tu réponds uniquement en JSON.' },
-              { role: 'user', content: 'Résume en une phrase : « Le Sénat adopte le budget 2027 après une nuit de débats. » Réponds avec {"t":"…"}' },
-            ],
-            max_tokens: 300,
-            ...extra,
-          } as never);
-          return json({ model, raw });
-        }
         const now = Date.now();
         const trace: AiResult[] = [];
         const testEnv = { ...env, AI_MODEL: model, AI_FALLBACK_MODEL: model, AI_FORCE: 'workers' as const, TRACE: trace };
@@ -382,11 +369,6 @@ export default {
           tokensOut: sum((r) => r.usage?.tokensOut ?? 0),
           output,
         });
-      }
-      // Essais de modèle sur les résumés (jamais publiés) face aux résumés publiés
-      if (req.method === 'GET' && url.pathname === '/admin/digest-trials') {
-        if (!authorized) return json({ error: 'unauthorized' }, 401);
-        return json({ trials: await listTrials(env, Math.min(Number(url.searchParams.get('limit')) || 12, 50)) });
       }
       if (req.method === 'POST' && url.pathname === '/admin/digest') {
         if (!authorized) return json({ error: 'unauthorized' }, 401);

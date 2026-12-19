@@ -54,4 +54,3 @@ export function articleMenu(a: Article) {
 }
 
 export const tap = () => void Haptics.selectionAsync();
-export const bump = () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

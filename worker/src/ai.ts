@@ -1,9 +1,9 @@
 // Appel d'un modèle de langage :
-// - Workers AI (allocation gratuite quotidienne de Cloudflare) par défaut,
-// - Gemini (Google AI Studio) si GEMINI_API_KEY est défini : en premier pour les résumés du jour
-//   (DIGEST_AI = « gemini »), en secours ailleurs ; toujours sous plafond mensuel
-//   GEMINI_BUDGET_EUR (dépense estimée et enregistrée dans D1, coupure à 90 % du plafond).
-// Chaque appel renvoie et enregistre sa consommation de tokens.
+// - Workers AI (allocation gratuite quotidienne de Cloudflare) pour tout : Gemma 4, secours Mistral Small ;
+// - Gemini (payant, Google AI Studio) en dernier recours, et seulement pour l'important (résumés du jour,
+//   alertes : option paidFallback), sous plafond mensuel GEMINI_BUDGET_EUR (dépense estimée et enregistrée
+//   dans D1, coupure à 90 % du plafond).
+// Chaque appel renvoie et enregistre sa consommation (tokens, neurones Workers AI, coût Gemini).
 
 import { parisDay } from './util.ts';
 
@@ -12,19 +12,13 @@ export interface AiEnv {
   AI_MODEL?: string;
   AI_FALLBACK_MODEL?: string;
   GEMINI_API_KEY?: string;
-  /** clé d'un projet Google SANS facturation (offre gratuite) : essayée avant la clé payante */
-  GEMINI_FREE_API_KEY?: string;
   GEMINI_MODEL?: string;
   /** modèle Gemini de secours si le premier est saturé (défaut : gemini-flash-latest) */
   GEMINI_FALLBACK_MODEL?: string;
-  /** « fallback » (défaut) : Gemini seulement si Workers AI échoue ; « primary » : Gemini d'abord */
-  GEMINI_ROLE?: string;
   /** comparaison de modèles (/admin/compare) : chaque réponse réussie y est ajoutée */
   TRACE?: AiResult[];
   /** usage interne (tests) : forcer un fournisseur */
-  AI_FORCE?: 'gemini' | 'workers' | 'workers-first';
-  /** appels Gemini du jour à laisser libres (pour les résumés) quand Gemini ne sert que de secours */
-  GEMINI_KEEP?: number;
+  AI_FORCE?: 'gemini' | 'workers';
   /** Prix Gemini en $ par million de tokens (entrée / sortie), pour le plafond de dépense */
   GEMINI_PRICE_IN?: string;
   GEMINI_PRICE_OUT?: string;
@@ -216,37 +210,11 @@ interface GeminiResponse {
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
 }
 
-/**
- * Gemini : d'abord la clé gratuite (GEMINI_FREE_API_KEY, projet Google sans facturation, quotas journaliers),
- * puis la clé payante plafonnée (GEMINI_API_KEY) seulement si la gratuite est à court ou absente.
- */
+/** Gemini (payant) : plafond de dépense vérifié AVANT d'appeler. */
 async function gemini(env: AiEnv, system: string, user: string, maxTokens: number, schema?: object): Promise<AiResult> {
-  const errors: string[] = [];
-  if (env.GEMINI_FREE_API_KEY) {
-    try {
-      return await geminiWithKey(env, env.GEMINI_FREE_API_KEY, true, system, user, maxTokens, schema);
-    } catch (e) {
-      errors.push(`clé gratuite : ${e instanceof Error ? e.message : e}`);
-    }
-  }
-  if (!env.GEMINI_API_KEY) throw new Error(errors.join(' | ') || 'Gemini non utilisé : aucune clé');
-  // Clé payante : plafond de dépense vérifié AVANT d'appeler (sinon repli sur Workers AI, gratuit)
   const budget = await geminiBudget(env);
-  if (!budget.available) throw new Error([...errors, `Gemini non utilisé : ${budget.reason}`].join(' | '));
-  if (env.GEMINI_KEEP && budget.callsToday >= budget.maxCallsPerDay - env.GEMINI_KEEP)
-    throw new Error([...errors, `Gemini non utilisé : ${env.GEMINI_KEEP} appels gardés pour les résumés du jour`].join(' | '));
-  return geminiWithKey(env, env.GEMINI_API_KEY, false, system, user, maxTokens, schema);
-}
+  if (!budget.available) throw new Error(`Gemini non utilisé : ${budget.reason}`);
 
-async function geminiWithKey(
-  env: AiEnv,
-  key: string,
-  free: boolean,
-  system: string,
-  user: string,
-  maxTokens: number,
-  schema?: object,
-): Promise<AiResult> {
   // Flash-Lite : le moins cher, suffisant pour de la synthèse. Les serveurs de Google saturent
   // par modèle (503), donc on essaie plusieurs Flash-Lite avant Flash.
   const models = [
@@ -264,7 +232,7 @@ async function geminiWithKey(
   const call = (m: string, opts: { thinking: boolean; schema: boolean }) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY ?? '' },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: user }] }],
@@ -310,14 +278,8 @@ async function geminiWithKey(
     num(env.GEMINI_PRICE_IN, 0.3),
     num(env.GEMINI_PRICE_OUT, 2.5),
   );
-  // Clé gratuite : aucun coût, suivie à part (n'entame ni le budget ni le plafond d'appels payants)
-  if (free) {
-    if (cost) cost.costUsd = 0;
-    await recordSpend(env, 'gemini-free', cost);
-  } else {
-    // Réponse reçue = appel facturable : on l'enregistre même si le texte est ensuite inexploitable
-    await recordSpend(env, 'gemini', cost);
-  }
+  // Réponse reçue = appel facturable : on l'enregistre même si le texte est ensuite inexploitable
+  await recordSpend(env, 'gemini', cost);
   if (!text) throw new Error('Gemini : réponse vide');
   return { text, model: `gemini:${model}`, usage: cost, ms: Date.now() - t0 };
 }
@@ -359,34 +321,33 @@ async function workersAi(env: AiEnv, model: string, system: string, user: string
 }
 
 /**
- * Génère du JSON avec repli automatique d'un fournisseur à l'autre.
- * GEMINI_ROLE = « fallback » (défaut) : Workers AI → Gemini → modèle de secours Workers AI
- *             = « primary »           : Gemini → Workers AI → modèle de secours Workers AI
- * AI_FORCE = « gemini » ou « workers » : un seul fournisseur (tests via /admin/digest?provider=…)
+ * Génère du JSON : Workers AI (modèle principal puis secours), puis Gemini (payant) seulement si
+ * paidFallback (tâches importantes). AI_FORCE = « gemini » ou « workers » : un seul fournisseur (tests).
  */
-export async function generate(env: AiEnv, system: string, user: string, maxTokens = 3000, schema?: object): Promise<AiResult> {
+export async function generate(
+  env: AiEnv,
+  system: string,
+  user: string,
+  maxTokens = 3000,
+  opts: { schema?: object; paidFallback?: boolean } = {},
+): Promise<AiResult> {
   type Attempt = (() => Promise<AiResult>) & { provider?: string };
   const tag = (f: () => Promise<AiResult>, provider: string): Attempt => Object.assign(f, { provider });
-  const g = tag(() => gemini(env, system, user, maxTokens, schema), 'gemini');
+  const g = tag(() => gemini(env, system, user, maxTokens, opts.schema), 'gemini');
   const w1 = tag(() => workersAi(env, env.AI_MODEL || DEFAULT_MODEL, system, user, maxTokens), 'workers-ai');
   const w2 = tag(() => workersAi(env, env.AI_FALLBACK_MODEL || DEFAULT_FALLBACK, system, user, maxTokens), 'workers-ai');
-  const quotaOut = Date.now() < workersQuotaUntil;
-  const hasGemini = !!env.GEMINI_API_KEY || !!env.GEMINI_FREE_API_KEY;
+  const hasGemini = !!env.GEMINI_API_KEY;
 
   let attempts: Attempt[];
   if (env.AI_FORCE === 'gemini') attempts = hasGemini ? [g] : [];
-  else if (env.AI_FORCE === 'workers') attempts = [w1, w2];
-  // Workers AI d'abord (gratuit), Gemini seulement si Workers AI est en panne ou son quota du jour épuisé
-  else if (env.AI_FORCE === 'workers-first') attempts = hasGemini ? [w1, w2, g] : [w1, w2];
-  else if (hasGemini && env.GEMINI_ROLE === 'primary') attempts = [g, w1, w2];
-  else if (hasGemini) attempts = [w1, g, w2];
-  else attempts = [w1, w2];
+  else if (env.AI_FORCE === 'workers' || !opts.paidFallback || !hasGemini) attempts = [w1, w2];
+  else attempts = [w1, w2, g];
   if (!attempts.length) throw new Error('GEMINI_API_KEY absent');
 
   const errors: string[] = [];
   for (const attempt of attempts) {
     // Quota gratuit Workers AI épuisé : inutile de réessayer avant sa remise à zéro (00 h UTC)
-    if (attempt.provider === 'workers-ai' && (quotaOut || Date.now() < workersQuotaUntil)) {
+    if (attempt.provider === 'workers-ai' && Date.now() < workersQuotaUntil) {
       errors.push('Workers AI : quota du jour épuisé');
       continue;
     }
