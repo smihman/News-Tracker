@@ -9,6 +9,7 @@ import { RoundButton } from '../../components/HeaderButtons';
 import { PendingCard } from '../../components/HourCard';
 import { Icon } from '../../components/Icon';
 import { ListenButton, usePlayerInset } from '../../components/Listen';
+import { ASIDE, COL_GAP, CONTENT_MAX, useXWide } from '../../lib/layout';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { EmptyState, Skeleton } from '../../components/States';
 import { StoryCard, storyLines, StoryRow, titleInLines } from '../../components/StoryCard';
@@ -97,6 +98,7 @@ export default function EssentielScreen() {
   const t = useTheme();
   const now = useNow();
   const inset = usePlayerInset();
+  const xwide = useXWide();
   const digest = useDigest('general');
   const today = useHourly('today');
   const hierData = useStore(hourlyStore, (s) => s.hier.data);
@@ -492,11 +494,17 @@ export default function EssentielScreen() {
     }
   };
 
+  // Très grand écran : les autres sujets de la période dans une colonne à droite, visibles d'un coup d'œil
+  const inAside = (it: Item) => it.kind === 'theme' || it.kind === 'row' || it.kind === 'more' || (it.kind === 'section' && it.id === 'others');
+  const aside = xwide ? items.filter(inAside) : [];
+  const main = aside.length ? items.filter((it) => !inAside(it)) : items;
+
   return (
-    <View style={[styles.screen, { backgroundColor: t.bg }]}>
+    <View style={[styles.screen, { backgroundColor: t.bg }, xwide && styles.columns]}>
+      <View style={[styles.screen, xwide && styles.mainCol]}>
       <FlashList
         key={current}
-        data={items}
+        data={main}
         keyExtractor={keyOf}
         getItemType={(it) => it.kind}
         renderItem={renderItem}
@@ -519,12 +527,40 @@ export default function EssentielScreen() {
           />
         }
       />
+      </View>
+      {xwide ? (
+        <View style={[styles.asideCol, { borderLeftColor: t.border }]}>
+          {aside.length ? (
+            <FlashList
+              key={`aside-${current}`}
+              data={aside}
+              keyExtractor={keyOf}
+              getItemType={(it) => it.kind}
+              renderItem={renderItem}
+              extraData={[dayData, seen, now]}
+              contentContainerStyle={{ paddingTop: 12, paddingBottom: 24 + inset }}
+              viewabilityConfig={{ itemVisiblePercentThreshold: 50, minimumViewTime: 1000 }}
+              onViewableItemsChanged={onViewable}
+            />
+          ) : (
+            <View style={styles.asideEmpty}>
+              {renderItem({
+                item: { kind: 'section', id: 'others', title: 'Les autres sujets de la période', hint: "Rien d'autre pour l'instant : ils s'ajoutent ici au fil des heures." },
+              })}
+            </View>
+          )}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  columns: { flexDirection: 'row', gap: COL_GAP },
+  mainCol: { flex: 1, maxWidth: CONTENT_MAX },
+  asideCol: { width: ASIDE, borderLeftWidth: StyleSheet.hairlineWidth },
+  asideEmpty: { paddingTop: 12 },
   gap: { height: 8 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   segment: { flexDirection: 'row', borderRadius: 16, padding: 4, marginHorizontal: 12, marginTop: 2 },

@@ -1,5 +1,5 @@
 # Site web public de Kiosque (https://kiosque.smihman.workers.dev) : export web de l'app
-# (L'essentiel, Aujourd'hui, Fil, Finance), publié en fichiers statiques sur Cloudflare.
+# (L'essentiel, Fil, Finance), publié en fichiers statiques sur Cloudflare.
 # Même secret que le Worker : CLOUDFLARE_API_TOKEN. Sans lui, l'export est seulement vérifié
 # (publication manuelle : cd app && npm run web:deploy).
 name: Site web

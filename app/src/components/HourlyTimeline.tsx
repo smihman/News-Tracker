@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { RefreshControl, StyleSheet } from 'react-native';
 
 import { useHourly, type HourlyDay, type HourReport } from '../lib/hourly';
+import { useXWide } from '../lib/layout';
 import { useTheme } from '../theme';
 import { HourCard, PendingCard } from './HourCard';
 import { usePlayerInset } from './Listen';
@@ -20,6 +21,8 @@ const keyOf = (it: Item) => (it.kind === 'pending' ? 'pending' : `${it.report.da
 export function HourlyTimeline({ day, header }: { day: HourlyDay; header: ReactElement }) {
   const t = useTheme();
   const inset = usePlayerInset();
+  // Très grand écran : les heures sur deux colonnes, dans l'ordre (gauche puis droite)
+  const xwide = useXWide();
   const { data, loading, error, refresh, hasApi } = useHourly(day);
   const [pulling, setPulling] = useState(false);
 
@@ -58,8 +61,11 @@ export function HourlyTimeline({ day, header }: { day: HourlyDay; header: ReactE
 
   return (
     <FlashList
-      key={day}
+      key={`${day}-${xwide ? 2 : 1}`}
       data={items}
+      numColumns={xwide ? 2 : 1}
+      masonry={xwide}
+      optimizeItemArrangement={false}
       keyExtractor={keyOf}
       getItemType={(it) => it.kind}
       renderItem={({ item }) =>

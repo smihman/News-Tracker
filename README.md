@@ -33,8 +33,12 @@ C'est le même code que l'app (export web Expo) : quelques modules ont une varia
 Les fichiers sont servis gratuitement par Cloudflare (Worker `kiosque` sans code ni cron, `app/wrangler.jsonc`).
 
 - **Téléphone** : onglets en bas, comme dans l'app ; « Ajouter à l'écran d'accueil » l'installe comme une app.
+- **iPhone / iPad** (Safari) : même affichage que l'app ; « Partager → Sur l'écran d'accueil » l'ouvre en plein écran.
+  Pratique pour partager Kiosque avec quelqu'un qui ne peut pas installer l'APK.
 - **Ordinateur** (≥ 900 px) : onglets dans une barre latérale, colonne de lecture centrée, survol à la souris,
   molette sur les filtres horizontaux ; les articles sont de vrais liens (clic du milieu, nouvel onglet).
+- **Grand écran** (≥ 1400 px) : L'essentiel sur deux colonnes (l'édition à gauche, tous les autres sujets de la
+  période à droite), Fil en deux colonnes (heures ou articles) ; Finance reste en colonne de lecture.
 - `app/public/` : page HTML (titre, aperçu du lien partagé, couleurs clair/sombre), manifeste d'installation,
   icônes, et `_headers` : en-têtes de sécurité (CSP stricte, anti-iframe…) et cache d'un an des fichiers à empreinte.
   Si l'adresse de l'API change (variable `API_URL`), la reporter dans `connect-src` de `app/public/_headers`.
@@ -46,6 +50,8 @@ npm run web:deploy   # export web + publication
 ```
 
 Avec le secret `CLOUDFLARE_API_TOKEN`, le site est republié automatiquement à chaque push (workflow *Site web*).
+**Sans ce secret, le workflow vérifie seulement l'export** (statut vert, mais annotation « publication ignorée ») :
+il faut alors publier à la main avec `npm run web:deploy`.
 
 ### Icônes
 

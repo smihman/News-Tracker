@@ -9,6 +9,7 @@ import { FadeIn } from '../../components/FadeIn';
 import { FilterChips } from '../../components/FilterChips';
 import { DayPill, RoundButton } from '../../components/HeaderButtons';
 import { HourlyTimeline } from '../../components/HourlyTimeline';
+import { useXWide } from '../../lib/layout';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { usePlayerInset } from '../../components/Listen';
@@ -42,6 +43,7 @@ export default function FeedScreen() {
   const hidden = useSettings((s) => s.hiddenThemes);
   const importantOnly = useSettings((s) => s.importantOnly);
   const inset = usePlayerInset();
+  const xwide = useXWide();
 
   // Lien « /feed?vue=heures » (ancien onglet Aujourd'hui, notifications)
   // (appliqué une fois par valeur, sans toucher aux paramètres : la navigation n'est pas encore prête au démarrage)
@@ -241,6 +243,11 @@ export default function FeedScreen() {
 
       <FlashList
         ref={listRef}
+        // Très grand écran : les articles sur deux colonnes
+        key={xwide ? 'cols-2' : 'cols-1'}
+        numColumns={xwide ? 2 : 1}
+        masonry={xwide}
+        optimizeItemArrangement={false}
         data={items}
         keyExtractor={(a) => a.url}
         getItemType={(a, i) => variantFor(a, i)}

@@ -6,7 +6,7 @@ import { View } from 'react-native';
 
 import { setTickerAlertsTask } from '../lib/background';
 import { cleanImageCacheIfDue } from '../lib/images';
-import { CONTENT_MAX, SIDEBAR, useWide } from '../lib/layout';
+import { CONTENT_MAX, CONTENT_XWIDE, SIDEBAR, useWide, useXWide } from '../lib/layout';
 import { listenNotificationTaps } from '../lib/launch';
 import { restoreDigestNotifications } from '../lib/notifications';
 import { restorePush } from '../lib/push';
@@ -17,6 +17,7 @@ import { useTheme } from '../theme';
 export default function RootLayout() {
   const t = useTheme();
   const wide = useWide();
+  const xwide = useXWide();
 
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(t.bg);
@@ -48,8 +49,8 @@ export default function RootLayout() {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <StatusBar style={t.dark ? 'light' : 'dark'} />
-      {/* Site web : une colonne centrée (avec la barre latérale des onglets sur grand écran) */}
-      <View style={WEB ? { flex: 1, width: '100%', maxWidth: CONTENT_MAX + (wide ? SIDEBAR : 0), alignSelf: 'center' } : { flex: 1 }}>
+      {/* Site web : une colonne centrée (barre latérale des onglets sur grand écran, deux colonnes au-delà de 1400 px) */}
+      <View style={WEB ? { flex: 1, width: '100%', maxWidth: (xwide ? CONTENT_XWIDE : CONTENT_MAX) + (wide ? SIDEBAR : 0), alignSelf: 'center' } : { flex: 1 }}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="sources" options={header('Médias suivis')} />

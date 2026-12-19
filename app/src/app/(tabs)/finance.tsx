@@ -17,6 +17,7 @@ import { syncIfStale, syncNow, syncStore } from '../../lib/sync';
 import { useTickerBrief } from '../../lib/tickers';
 import { longDate, useNow } from '../../lib/time';
 import { useArticles } from '../../lib/useArticles';
+import { CONTENT_MAX, useXWide } from '../../lib/layout';
 import { WEB } from '../../lib/web';
 import { useTheme } from '../../theme';
 
@@ -28,6 +29,7 @@ import { useTheme } from '../../theme';
  */
 export default function FinanceScreen() {
   const t = useTheme();
+  const xwide = useXWide();
   const now = useNow();
   const saved = useSettings((s) => s.financeView);
   const view: FinanceView = WEB ? 'marches' : saved;
@@ -99,7 +101,8 @@ export default function FinanceScreen() {
   );
 
   return (
-    <View style={[styles.screen, { backgroundColor: t.bg }]}>
+    // Très grand écran : une colonne de lecture centrée (les longues lignes se lisent mal)
+    <View style={[styles.screen, { backgroundColor: t.bg }, xwide && styles.reading]}>
       <FlashList
         // Changer de sous-page repart du haut de l'écran
         key={view}
@@ -142,6 +145,7 @@ export default function FinanceScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  reading: { width: '100%', maxWidth: CONTENT_MAX, alignSelf: 'center' },
   list: { paddingBottom: 24 },
   portfolio: { paddingTop: 12 },
   section: { fontSize: 13, fontWeight: '700', letterSpacing: 0.8, marginHorizontal: 24, marginTop: 8, marginBottom: 10 },
