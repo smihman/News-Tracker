@@ -159,7 +159,19 @@ cd worker && npx wrangler secret put GEMINI_API_KEY
 volontairement surestimés), enregistrée dans D1, et Gemini n'est plus appelé au-delà de 90 % du plafond ni au-delà
 de 90 appels par jour (`GEMINI_MAX_CALLS_PER_DAY`). Estimation : < 1 € / mois (davantage les jours où le quota Workers AI est épuisé).
 
-`GET /usage?days=7` : budget, consommation et **derniers échecs IA** (`recentErrors` : Gemini saturé, quota…).
+**Clé Gemini gratuite (facultative)** : une clé créée dans un projet Google **sans facturation** (offre gratuite, quotas
+journaliers ; Google peut utiliser les textes envoyés, ici des articles publics) est essayée avant la clé payante,
+qui ne sert plus qu'en dernier recours :
+
+```bash
+cd worker && npx wrangler secret put GEMINI_FREE_API_KEY
+```
+
+**Essai d'un modèle sur les résumés** : `DIGEST_TRIAL_MODEL` fait aussi écrire chaque résumé par ce modèle, sans le
+publier ; comparaison avec le résumé publié : `GET /admin/digest-trials`.
+
+`GET /usage?days=7` : budget Gemini, **neurones Workers AI du jour** (`workersAi`, journée UTC, quota 10 000),
+consommation et **derniers échecs IA** (`recentErrors` : Gemini saturé, quota…).
 Test : `POST /admin/digest?kind=general&provider=gemini`. Comparer un modèle Workers AI, à blanc (rien n'est enregistré) :
 `POST /admin/compare?model=@cf/…&task=hour&hour=11` ou `&task=digest&kind=general`.
 

@@ -40,6 +40,9 @@
     // "workers" : tout sur Workers AI ; STORIES_AI "gemini" : le rangement par sujet sur Gemini.
     "DIGEST_AI": "gemini",
     "STORIES_AI": "workers",
+    // Essai : les résumés sont aussi écrits par ce modèle, sans être publiés (GET /admin/digest-trials).
+    // Supprimer la ligne pour arrêter l'essai ; DIGEST_AI "workers" pour basculer les résumés sur Workers AI.
+    "DIGEST_TRIAL_MODEL": "@cf/google/gemma-4-26b-a4b-it",
 
     // Plafond Gemini : au-delà de 90 % du budget mensuel ou de 90 appels/jour, Gemini n'est plus appelé.
     // Secours des tâches Workers AI (quota épuisé) : 8 appels/jour restent toujours réservés aux résumés.

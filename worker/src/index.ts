@@ -1,7 +1,7 @@
-import { geminiBudget, recentAiErrors, type AiResult } from './ai.ts';
+import { geminiBudget, recentAiErrors, workersAiToday, type AiResult } from './ai.ts';
 import { ALERT_CHANNEL, listAlerts, runAlerts } from './alerts.ts';
 import { registerDevice, sendPush, unregisterDevice, validToken, type DevicePrefs } from './push.ts';
-import { currentEdition, generateDigest, listDigests, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
+import { currentEdition, generateDigest, listDigests, listTrials, readDigest, usageReport, type DigestKind, type Edition } from './digest.ts';
 import { refreshNow, runScheduled, type Env } from './refresh.ts';
 import { parseTickers, tickerBrief } from './tickers.ts';
 import { generateHour, readHourly, THEMES } from './hourly.ts';
@@ -238,8 +238,13 @@ export default {
       }
       if (req.method === 'GET' && url.pathname === '/usage') {
         const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 7, 1), 90);
-        const [report, gemini, recentErrors] = await Promise.all([usageReport(env, days), geminiBudget(env), recentAiErrors(env)]);
-        return json({ gemini, ...report, recentErrors });
+        const [report, gemini, workersAi, recentErrors] = await Promise.all([
+          usageReport(env, days),
+          geminiBudget(env),
+          workersAiToday(env),
+          recentAiErrors(env),
+        ]);
+        return json({ gemini, workersAi, ...report, recentErrors });
       }
       if (req.method === 'GET' && url.pathname === '/digests') {
         const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 9, 1), 30);
@@ -377,6 +382,11 @@ export default {
           tokensOut: sum((r) => r.usage?.tokensOut ?? 0),
           output,
         });
+      }
+      // Essais de modèle sur les résumés (jamais publiés) face aux résumés publiés
+      if (req.method === 'GET' && url.pathname === '/admin/digest-trials') {
+        if (!authorized) return json({ error: 'unauthorized' }, 401);
+        return json({ trials: await listTrials(env, Math.min(Number(url.searchParams.get('limit')) || 12, 50)) });
       }
       if (req.method === 'POST' && url.pathname === '/admin/digest') {
         if (!authorized) return json({ error: 'unauthorized' }, 401);

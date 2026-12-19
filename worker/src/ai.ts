@@ -12,6 +12,8 @@ export interface AiEnv {
   AI_MODEL?: string;
   AI_FALLBACK_MODEL?: string;
   GEMINI_API_KEY?: string;
+  /** clé d'un projet Google SANS facturation (offre gratuite) : essayée avant la clé payante */
+  GEMINI_FREE_API_KEY?: string;
   GEMINI_MODEL?: string;
   /** modèle Gemini de secours si le premier est saturé (défaut : gemini-flash-latest) */
   GEMINI_FALLBACK_MODEL?: string;
@@ -41,6 +43,8 @@ export interface AiUsage {
   tokensOut: number;
   /** estimation en dollars (Gemini : GEMINI_PRICE_* ; Workers AI : 0, allocation gratuite) */
   costUsd: number;
+  /** Workers AI : neurones consommés (chiffre de Cloudflare, sinon estimé au tarif publié) */
+  neurons?: number;
 }
 
 export interface AiResult {
@@ -57,6 +61,18 @@ let workersQuotaUntil = 0;
 const THINKING_MODELS = /gemma-4|glm-|qwen3/;
 const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const DEFAULT_FALLBACK = '@cf/mistralai/mistral-small-3.1-24b-instruct';
+
+/** Tarifs Workers AI publiés (neurones par million de tokens, entrée / sortie) : estimation si Cloudflare ne les donne pas. */
+const NEURON_RATES: [RegExp, number, number][] = [
+  [/gemma-4-26b/, 9091, 27273],
+  [/mistral-small-3\.1/, 31876, 50488],
+  [/llama-3\.3-70b/, 26668, 204805],
+  [/glm-4\.7-flash/, 5500, 36400],
+];
+function estimateNeurons(model: string, i: number, o: number): number {
+  const r = NEURON_RATES.find(([re]) => re.test(model));
+  return r ? (i * r[1] + o * r[2]) / 1e6 : 0;
+}
 
 function usage(tokensIn: number | undefined, tokensOut: number | undefined, priceIn = 0, priceOut = 0): AiUsage | null {
   if (!tokensIn && !tokensOut) return null;
@@ -168,14 +184,29 @@ async function recordSpend(env: AiEnv, provider: string, u: AiUsage | null): Pro
   if (!env.DB) return;
   const { month, day } = periods();
   const stmt = env.DB.prepare(
-    `INSERT INTO ai_spend (period, provider, calls, tokens_in, tokens_out, cost_usd) VALUES (?, ?, 1, ?, ?, ?)
+    `INSERT INTO ai_spend (period, provider, calls, tokens_in, tokens_out, cost_usd, neurons) VALUES (?, ?, 1, ?, ?, ?, ?)
      ON CONFLICT(period, provider) DO UPDATE SET calls = calls + 1, tokens_in = tokens_in + excluded.tokens_in,
-       tokens_out = tokens_out + excluded.tokens_out, cost_usd = cost_usd + excluded.cost_usd`,
+       tokens_out = tokens_out + excluded.tokens_out, cost_usd = cost_usd + excluded.cost_usd, neurons = neurons + excluded.neurons`,
   );
   const i = u?.tokensIn ?? 0;
   const o = u?.tokensOut ?? 0;
   const c = u?.costUsd ?? 0;
-  await env.DB.batch([stmt.bind(month, provider, i, o, c), stmt.bind(day, provider, i, o, c)]);
+  const n = u?.neurons ?? 0;
+  const periodsToWrite = [month, day];
+  // Quota Workers AI : journée UTC (remise à zéro à 00 h UTC)
+  if (provider === 'workers-ai') periodsToWrite.push(`utc:${new Date().toISOString().slice(0, 10)}`);
+  await env.DB.batch(periodsToWrite.map((p) => stmt.bind(p, provider, i, o, c, n)));
+}
+
+/** Neurones Workers AI consommés aujourd'hui (journée UTC, celle du quota gratuit de 10 000). */
+export async function workersAiToday(env: AiEnv): Promise<{ day: string; calls: number; neurons: number; limit: number }> {
+  const day = new Date().toISOString().slice(0, 10);
+  const row = env.DB
+    ? await env.DB.prepare("SELECT calls, neurons FROM ai_spend WHERE provider = 'workers-ai' AND period = ?")
+        .bind(`utc:${day}`)
+        .first<{ calls: number; neurons: number }>()
+    : null;
+  return { day, calls: row?.calls ?? 0, neurons: Math.round(row?.neurons ?? 0), limit: 10_000 };
 }
 
 // ---------- Gemini ----------
@@ -185,13 +216,37 @@ interface GeminiResponse {
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
 }
 
+/**
+ * Gemini : d'abord la clé gratuite (GEMINI_FREE_API_KEY, projet Google sans facturation, quotas journaliers),
+ * puis la clé payante plafonnée (GEMINI_API_KEY) seulement si la gratuite est à court ou absente.
+ */
 async function gemini(env: AiEnv, system: string, user: string, maxTokens: number, schema?: object): Promise<AiResult> {
-  // Plafond de dépense : on vérifie AVANT d'appeler (sinon repli sur Workers AI, gratuit)
+  const errors: string[] = [];
+  if (env.GEMINI_FREE_API_KEY) {
+    try {
+      return await geminiWithKey(env, env.GEMINI_FREE_API_KEY, true, system, user, maxTokens, schema);
+    } catch (e) {
+      errors.push(`clé gratuite : ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  if (!env.GEMINI_API_KEY) throw new Error(errors.join(' | ') || 'Gemini non utilisé : aucune clé');
+  // Clé payante : plafond de dépense vérifié AVANT d'appeler (sinon repli sur Workers AI, gratuit)
   const budget = await geminiBudget(env);
-  if (!budget.available) throw new Error(`Gemini non utilisé : ${budget.reason}`);
+  if (!budget.available) throw new Error([...errors, `Gemini non utilisé : ${budget.reason}`].join(' | '));
   if (env.GEMINI_KEEP && budget.callsToday >= budget.maxCallsPerDay - env.GEMINI_KEEP)
-    throw new Error(`Gemini non utilisé : ${env.GEMINI_KEEP} appels gardés pour les résumés du jour`);
+    throw new Error([...errors, `Gemini non utilisé : ${env.GEMINI_KEEP} appels gardés pour les résumés du jour`].join(' | '));
+  return geminiWithKey(env, env.GEMINI_API_KEY, false, system, user, maxTokens, schema);
+}
 
+async function geminiWithKey(
+  env: AiEnv,
+  key: string,
+  free: boolean,
+  system: string,
+  user: string,
+  maxTokens: number,
+  schema?: object,
+): Promise<AiResult> {
   // Flash-Lite : le moins cher, suffisant pour de la synthèse. Les serveurs de Google saturent
   // par modèle (503), donc on essaie plusieurs Flash-Lite avant Flash.
   const models = [
@@ -209,7 +264,7 @@ async function gemini(env: AiEnv, system: string, user: string, maxTokens: numbe
   const call = (m: string, opts: { thinking: boolean; schema: boolean }) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY ?? '' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: user }] }],
@@ -255,8 +310,14 @@ async function gemini(env: AiEnv, system: string, user: string, maxTokens: numbe
     num(env.GEMINI_PRICE_IN, 0.3),
     num(env.GEMINI_PRICE_OUT, 2.5),
   );
-  // Réponse reçue = appel facturable : on l'enregistre même si le texte est ensuite inexploitable
-  await recordSpend(env, 'gemini', cost);
+  // Clé gratuite : aucun coût, suivie à part (n'entame ni le budget ni le plafond d'appels payants)
+  if (free) {
+    if (cost) cost.costUsd = 0;
+    await recordSpend(env, 'gemini-free', cost);
+  } else {
+    // Réponse reçue = appel facturable : on l'enregistre même si le texte est ensuite inexploitable
+    await recordSpend(env, 'gemini', cost);
+  }
   if (!text) throw new Error('Gemini : réponse vide');
   return { text, model: `gemini:${model}`, usage: cost, ms: Date.now() - t0 };
 }
@@ -280,7 +341,7 @@ async function workersAi(env: AiEnv, model: string, system: string, user: string
     response?: unknown;
     choices?: { message?: { content?: string } }[];
     output?: { type?: string; content?: { text?: string }[] }[];
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
+    usage?: { prompt_tokens?: number; completion_tokens?: number; neurons?: number };
   };
   let text = '';
   if (typeof o?.response === 'string') text = o.response;
@@ -292,6 +353,7 @@ async function workersAi(env: AiEnv, model: string, system: string, user: string
   if (!text) throw new Error(`${model} : réponse vide`);
   // Workers AI : allocation gratuite, coût 0 ; on garde les tokens pour le suivi
   const u = usage(o.usage?.prompt_tokens, o.usage?.completion_tokens);
+  if (u) u.neurons = Math.round((o.usage?.neurons ?? estimateNeurons(model, u.tokensIn, u.tokensOut)) * 100) / 100;
   await recordSpend(env, 'workers-ai', u);
   return { text, model, usage: u, ms: Date.now() - t0 };
 }
@@ -309,7 +371,7 @@ export async function generate(env: AiEnv, system: string, user: string, maxToke
   const w1 = tag(() => workersAi(env, env.AI_MODEL || DEFAULT_MODEL, system, user, maxTokens), 'workers-ai');
   const w2 = tag(() => workersAi(env, env.AI_FALLBACK_MODEL || DEFAULT_FALLBACK, system, user, maxTokens), 'workers-ai');
   const quotaOut = Date.now() < workersQuotaUntil;
-  const hasGemini = !!env.GEMINI_API_KEY;
+  const hasGemini = !!env.GEMINI_API_KEY || !!env.GEMINI_FREE_API_KEY;
 
   let attempts: Attempt[];
   if (env.AI_FORCE === 'gemini') attempts = hasGemini ? [g] : [];

@@ -1,5 +1,5 @@
 // Digests IA : « L'essentiel » (actualité générale) et « Finance », 3 éditions par jour.
-import { generate, parseJsonLoose, type AiEnv, type AiUsage } from './ai.ts';
+import { generate, parseJsonLoose, type AiEnv, type AiResult, type AiUsage } from './ai.ts';
 import { FINANCE_IDS, GENERAL_IDS, SOURCES_BY_ID, spectreLabel } from './sources.ts';
 import { clip, normText, parisDay, parisHHMM } from './util.ts';
 
@@ -14,6 +14,8 @@ export interface DigestEnv extends AiEnv {
   DIGEST_AI?: string;
   /** « gemini » : le rangement des brèves par sujet passe par Gemini d'abord (sous plafond), Workers AI en secours */
   STORIES_AI?: string;
+  /** essai d'un modèle Workers AI sur les résumés : écrits en parallèle, jamais publiés (table digest_trials) */
+  DIGEST_TRIAL_MODEL?: string;
 }
 
 export interface DigestTopic {
@@ -365,6 +367,8 @@ export async function runDigests(env: DigestEnv, now: number, edition: Edition):
     const id = `${date}-${edition}-${kind}`;
     const exists = await env.DB.prepare('SELECT 1 AS x FROM digests WHERE id = ?').bind(id).first();
     if (exists) continue;
+    // Essai (avant le vrai résumé : même fenêtre d'articles) ; un échec n'empêche jamais la publication
+    if (env.DIGEST_TRIAL_MODEL) log.push(await trialDigest(env, kind, edition, now, id));
     try {
       const d = await generateDigest(env, kind, edition, now);
       log.push(`${id} OK (${d.topics.length} sujets, ${d.model})`);
@@ -384,6 +388,50 @@ interface ArticleLite {
   source_id: string;
   image: string | null;
   published_at: number;
+}
+
+/** Écrit le résumé avec DIGEST_TRIAL_MODEL sans le publier, pour comparaison (GET /admin/digest-trials). */
+async function trialDigest(env: DigestEnv, kind: DigestKind, edition: Edition, now: number, id: string): Promise<string> {
+  const model = env.DIGEST_TRIAL_MODEL!;
+  const trace: AiResult[] = [];
+  const t0 = Date.now();
+  let data: unknown;
+  try {
+    data = await generateDigest({ ...env, AI_MODEL: model, AI_FALLBACK_MODEL: model, AI_FORCE: 'workers', TRACE: trace }, kind, edition, now, false);
+  } catch (e) {
+    data = { error: e instanceof Error ? e.message : String(e) };
+  }
+  const neurons = trace.reduce((n, r) => n + (r.usage?.neurons ?? 0), 0);
+  await env.DB.prepare('INSERT OR REPLACE INTO digest_trials (id, model, created_at, ms, neurons, data) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(id, model, now, Date.now() - t0, neurons, JSON.stringify(data))
+    .run();
+  return `${id} essai ${model} : ${(data as { error?: string }).error ? 'ERREUR' : 'OK'} (${Math.round(neurons)} neurones)`;
+}
+
+/** Essais et résumés publiés correspondants, côte à côte (titres, regards croisés, coût). */
+export async function listTrials(env: DigestEnv, limit: number) {
+  const { results } = await env.DB.prepare(
+    `SELECT t.id, t.model, t.ms, t.neurons, t.data AS trial, d.model AS realModel, d.data AS real
+     FROM digest_trials t LEFT JOIN digests d ON d.id = t.id ORDER BY t.created_at DESC LIMIT ?`,
+  )
+    .bind(limit)
+    .all<{ id: string; model: string; ms: number; neurons: number; trial: string; realModel: string | null; real: string | null }>();
+  const brief = (raw: string | null) => {
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Partial<DigestData> & { error?: string };
+    if (d.error) return { error: d.error };
+    return {
+      headline: d.headline,
+      intro: d.intro,
+      angles: (d.topics ?? []).filter((t) => t.angle).length,
+      topics: (d.topics ?? []).map((t) => ({ title: t.title, articles: t.articles.length, summary: t.summary, angle: t.angle })),
+    };
+  };
+  return results.map((r) => ({
+    id: r.id,
+    trial: { model: r.model, ms: r.ms, neurons: Math.round(r.neurons), ...brief(r.trial) },
+    published: r.real ? { model: r.realModel, ...brief(r.real) } : null,
+  }));
 }
 
 export async function readDigest(env: DigestEnv, kind: DigestKind, id?: string | null) {
